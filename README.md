@@ -1,0 +1,102 @@
+# FDE templates
+
+Start every Forward Deployed Engineering project here. Pick the type, run one command, and you get a private repo with the FDE standards already in place.
+
+## 1. Pick the type
+
+| Your deliverable... | Type | Template |
+|---|---|---|
+| Connects Eyes to another app or server (qTest, Jira, a CI system) | `integration` | [fde-template-integration](https://github.com/applitools/fde-template-integration) |
+| Enhances Eyes without connecting to another system (like ImageTester) | `companion-app` | [fde-template-companion-app](https://github.com/applitools/fde-template-companion-app) |
+| Is a Claude Skill or other AI tool for customers | `skill` | [fde-template-skill](https://github.com/applitools/fde-template-skill) |
+| Is for Applitools staff, not customers | `internal-app` | [fde-template-internal-app](https://github.com/applitools/fde-template-internal-app) |
+
+A skill for the FDE team itself does not get a repo. Add it to [FDE-Skills](https://github.com/applitools/FDE-Skills).
+
+## 2. Start a project
+
+You need an FDE Jira ticket, the [GitHub CLI](https://cli.github.com) logged in, and Node.js 20 or later.
+
+```
+git clone https://github.com/applitools/fde-templates.git
+cd fde-templates
+node scripts/new-project.mjs --type integration --name eyes-qtest-integration \
+  --jira FDE-123 --description "Sends Eyes results to qTest test runs." \
+  --owner "First Last" --backup-owner "First Last" --run
+```
+
+That creates the private repo in the Applitools org, fills in `fde.yaml`, and pushes the first commit. Leave off `--run` to see the commands without running them.
+
+## 3. Build
+
+Replace the `TODO` lines in the new repo's README, write your code and tests, and open a pull request. CI tells you what is missing.
+
+## What every FDE repo gets
+
+| Gate | Blocks the merge when |
+|---|---|
+| `fde.yaml` | A field is missing, a placeholder, or not an allowed value |
+| README | There is no `## Install` section, or it still says TODO |
+| Secrets | A key, token or `.env` file is in the repo (current files and full git history) |
+| Tests | There are no test files, or `npm test` fails. Skills get a warning for missing eval cases instead |
+| Dependabot | `.github/dependabot.yml` is missing |
+| Typecheck and build | The code does not compile |
+
+Each repo also gets a release workflow (push a `v1.0.0` tag to publish), a pull request checklist, and a `CLAUDE.md` so AI coding tools follow the same rules. The standards in short form: [gates/STANDARDS.md](gates/STANDARDS.md).
+
+## Maintaining the templates
+
+The gates are defined once, in this repo, and every FDE repo runs them from here:
+
+- `gates/gates.mjs` is the gate script.
+- `action.yml` runs that script against whichever repo calls it.
+- `.github/workflows/gates.yml` is the workflow every FDE repo calls. It runs the script, the gitleaks scan, and for code repos the typecheck, tests and build.
+
+Each FDE repo carries only a ten-line `fde-gates.yml` that calls the workflow at `@v1`. Nothing needs copying into a repo when a gate changes.
+
+```
+npm test                      # test the gate script
+```
+
+### Releasing a gate change
+
+Merge the change to `main`, then move the `v1` tag. Every FDE repo uses the new gates on its next run.
+
+```
+git tag -f v1 && git push -f origin v1
+```
+
+A change that would start failing repos that pass today should be announced first. If it needs a migration, release it as `v2` and move repos over one at a time.
+
+### Shared files that are still copied
+
+`init.mjs`, `STANDARDS.md`, the pull request checklist, the release workflow, and a local copy of the gate script (for `node .fde/gates.mjs` before pushing) are copied into each template. After changing one of them:
+
+```
+node scripts/sync-gates.mjs   # copy into the four templates checked out next to this repo
+```
+
+To add the gates to an older FDE repo:
+
+```
+node scripts/sync-gates.mjs --to ../some-existing-repo --kind code    # or --kind skill
+```
+
+Then add an `fde.yaml` there by hand; `init.mjs` needs the `type` line to exist first.
+
+### One-time GitHub setup for this repo
+
+This repo is private, so other repos cannot call its workflow until you allow it: Settings > Actions > General > Access > "Accessible from repositories in the 'applitools' organization". Then create the tag:
+
+```
+git tag v1 && git push origin v1
+```
+
+### One-time GitHub setup for each template repo
+
+```
+gh repo create applitools/fde-template-integration --private --source . --push
+gh repo edit applitools/fde-template-integration --template
+```
+
+For the gates to block merges, each new project needs a branch rule on `main` that requires the `fde / gates` and `fde / secret-scan` checks. An org-level ruleset covering every repo with an `fde.yaml` is the low-effort way to do that once.

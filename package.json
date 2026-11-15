@@ -1,0 +1,13 @@
+{
+  "name": "fde-templates",
+  "version": "0.1.0",
+  "description": "Hub for Applitools FDE project templates and the merge gates they share.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test gates/gates.test.mjs",
+    "sync": "node scripts/sync-gates.mjs",
+    "new": "node scripts/new-project.mjs"
+  }
+}

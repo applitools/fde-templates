@@ -1,0 +1,10 @@
+# FDE repo metadata. Reference: https://claude.ai/artifact/BG5T3LmcFezVTWjMV5fa6A
+name: fde-templates
+description: Hub for FDE project templates and the merge gates every FDE repo shares.
+type: internal-app
+# Internal tools do not need an FDE ticket (decided 2026-11-14).
+jira: none
+owner: "Chris Allulis"
+backup_owner: TODO
+support: maintained
+install: See README.md, "Start a project".

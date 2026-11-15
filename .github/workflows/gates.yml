@@ -1,0 +1,54 @@
+# The FDE merge gates. Every FDE repo calls this workflow from its own
+# .github/workflows/fde-gates.yml, so the gates are defined once, here.
+#
+# To change a gate for every repo: merge the change, then move the v1 tag
+# (see README, "Releasing a gate change").
+name: FDE gates
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: "code (Node project: also typecheck, test, build) or skill."
+        type: string
+        default: code
+      node-version:
+        type: string
+        default: '22'
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - uses: applitools/fde-templates@v1
+      - if: ${{ inputs.kind == 'code' }}
+        run: npm ci
+      - name: Typecheck
+        if: ${{ inputs.kind == 'code' }}
+        run: npm run typecheck
+      - name: Tests
+        if: ${{ inputs.kind == 'code' }}
+        run: npm test
+      - name: Build
+        if: ${{ inputs.kind == 'code' }}
+        run: npm run build
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source /repo --redact --no-banner

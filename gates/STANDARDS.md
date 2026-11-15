@@ -1,0 +1,31 @@
+# FDE standards (short version)
+
+Every FDE repo is held to these. CI enforces the first six on every pull request, and a failing check blocks the merge.
+
+| # | Rule | Enforced by |
+|---|------|-------------|
+| 1 | `fde.yaml` at the repo root, all eight fields filled in | `gates` check |
+| 2 | README has an `## Install` section a customer can follow | `gates` check |
+| 3 | No secrets in the repo, ever | `gates` check and `secret-scan` |
+| 4 | Tests exist and pass (skills: eval cases, warning only) | `gates` check and `npm test` |
+| 5 | Dependabot is configured | `gates` check |
+| 6 | Code compiles with no type errors | `npm run typecheck` |
+| 7 | A human reviewer signs off in Jira after running `fde-code-review` | FDE review |
+
+## Rules CI cannot check
+
+- **Writes are off by default.** Anything that sends POST, PUT, PATCH or DELETE to Applitools or a customer system must go through one function that honours a dry-run setting, and dry-run is the default.
+- **Keys come from environment variables.** Never from a file in the repo, never from a command-line flag, never printed in logs.
+- **Say what data you touch.** The README "Data and safety" section lists what the deliverable reads, what it writes, and where data is sent.
+- **Skills use the customer's own AI account.** State in the README what is sent to the model.
+- **One named owner and one named backup owner.** People, not teams.
+
+## Running the gates yourself
+
+```
+node .fde/gates.mjs
+```
+
+CI does not use this copy. It runs the current gates straight from `applitools/fde-templates`, so a gate changed there applies to every repo at once. If your local run passes and CI fails, your copy is out of date: CI is right.
+
+Do not edit anything in `.fde/`.
