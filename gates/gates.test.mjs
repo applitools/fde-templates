@@ -145,3 +145,23 @@ test('jira: none is allowed for an internal-app only', () => {
   assert.deepEqual(fails({ ...meta, type: 'internal-app', jira: 'none' }), []);
   assert.match(fails({ ...meta, jira: 'none' }).join(), /not an FDE ticket key/);
 });
+
+test('one skill per repo: a second skill fails', () => {
+  const two = {
+    ...GOOD,
+    'fde.yaml': GOOD_YAML.replace('type: integration', 'type: skill'),
+    'skills/figma-fidelity/SKILL.md': '---\nname: figma-fidelity\ndescription: Brings a coded page back in line with its Figma design.\n---\nsteps',
+    'skills/autonomous-sync/SKILL.md': '---\nname: autonomous-sync\ndescription: Keeps an Autonomous test and a Playwright spec in step.\n---\nsteps',
+  };
+  const msgs = failures(repo(two)).map((r) => r.msg).join('\n');
+  assert.match(msgs, /2 skills in one repo .*one skill per repo/);
+  const one = { ...two };
+  delete one['skills/autonomous-sync/SKILL.md'];
+  assert.deepEqual(failures(repo(one)), []);
+});
+
+test('one deliverable per repo: a nested fde.yaml fails', () => {
+  const msgs = failures(repo({ ...GOOD, 'tools/other/fde.yaml': GOOD_YAML })).map((r) => r.msg).join('\n');
+  assert.match(msgs, /more than one deliverable in this repo: tools\/other\/fde\.yaml/);
+  assert.deepEqual(failures(repo(GOOD)), []);
+});

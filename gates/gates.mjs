@@ -251,7 +251,11 @@ export function checkSkills(root, { type, template = false, files = listFiles(ro
   const gate = 'skill';
   if (type !== 'skill') return [];
   const skillFiles = files.filter((f) => /^skills\/[^/]+\/SKILL\.md$/.test(f));
-  if (!skillFiles.length) return [fail(gate, 'no skills/<skill-name>/SKILL.md found', 'Put each skill in its own folder under skills/')];
+  if (!skillFiles.length) return [fail(gate, 'no skills/<skill-name>/SKILL.md found', 'Put the skill in its own folder under skills/')];
+  if (skillFiles.length > 1) {
+    const names = skillFiles.map((f) => f.split('/')[1]).join(', ');
+    return [fail(gate, `${skillFiles.length} skills in one repo (${names}); FDE ships one skill per repo`, 'Move each extra skill into its own repo, made from fde-template-skill')];
+  }
 
   const results = [];
   for (const f of skillFiles) {
@@ -275,8 +279,19 @@ export function checkSkills(root, { type, template = false, files = listFiles(ro
       results.push(fail(gate, `${f} still contains TODO`, 'Finish the skill instructions'));
     }
   }
-  if (!results.length) results.push(pass(gate, `${skillFiles.length} skill(s) well formed`));
+  if (!results.length) results.push(pass(gate, 'the skill is well formed'));
   return results;
+}
+
+// ---------------------------------------------------------------- gate 7: one deliverable per repo
+
+/** A second fde.yaml below the root means a second deliverable living in this repo. */
+export function checkOneDeliverable(root, { files = listFiles(root) } = {}) {
+  const gate = 'one-repo';
+  const nested = files.filter((f) => /(^|\/)fde\.ya?ml$/.test(f) && f.includes('/'));
+  return nested.length
+    ? [fail(gate, `more than one deliverable in this repo: ${nested.join(', ')}`, 'Give each deliverable its own repo, made from the FDE template for its type')]
+    : [pass(gate, 'one deliverable in this repo')];
 }
 
 // ---------------------------------------------------------------- runner
@@ -292,6 +307,7 @@ export function runGates(root, { template = false, repoName } = {}) {
     ...checkSecrets(root, files),
     ...checkTests(root, { type: meta.type, files }),
     ...checkSkills(root, { type: meta.type, template: isTemplate, files }),
+    ...checkOneDeliverable(root, { files }),
   ];
 }
 

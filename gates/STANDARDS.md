@@ -1,6 +1,6 @@
 # FDE standards (short version)
 
-Every FDE repo is held to these. CI enforces the first six on every pull request, and a failing check blocks the merge.
+Every FDE repo is held to these. CI enforces the first seven on every pull request, and a failing check blocks the merge.
 
 | # | Rule | Enforced by |
 |---|------|-------------|
@@ -9,8 +9,9 @@ Every FDE repo is held to these. CI enforces the first six on every pull request
 | 3 | No secrets in the repo, ever | `gates` check and `secret-scan` |
 | 4 | Tests exist and pass (skills: eval cases, warning only) | `gates` check and `npm test` |
 | 5 | Dependabot is configured | `gates` check |
-| 6 | Code compiles with no type errors | `npm run typecheck` |
-| 7 | A human reviewer signs off in Jira after running `fde-code-review` | FDE review |
+| 6 | One deliverable per repo: one `fde.yaml`, and a skill repo holds one skill | `gates` check |
+| 7 | Code compiles with no type errors | `npm run typecheck` |
+| 8 | A human reviewer signs off in Jira after running `fde-code-review` | FDE review |
 
 ## Rules CI cannot check
 
@@ -19,6 +20,7 @@ Every FDE repo is held to these. CI enforces the first six on every pull request
 - **Say what data you touch.** The README "Data and safety" section lists what the deliverable reads, what it writes, and where data is sent.
 - **Skills use the customer's own AI account.** State in the README what is sent to the model.
 - **One named owner and one named backup owner.** People, not teams.
+- **Name the repo for what it does.** The repo name and the `name` in `fde.yaml` are the same (the gates check this) and describe the deliverable: `eyes-qtest-integration`, `applitools-figma-fidelity`. No person's name, and no catch-all names such as `tools`, `skills` or `utils`. The reviewer checks the name at approval, and renaming later breaks every install link, so get it right at the start.
 
 ## Running the gates yourself
 
