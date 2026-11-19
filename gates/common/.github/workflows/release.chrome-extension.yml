@@ -1,0 +1,43 @@
+# Release flow. Push a tag like v1.2.0 and this builds and tests the extension,
+# then publishes a GitHub Release with <name>.zip attached, ready to load in Chrome.
+# Nothing is uploaded to the Chrome Web Store.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag matches the manifest version
+        run: |
+          v="$(node -p "require('./src/manifest.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match src/manifest.json version $v"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - uses: applitools/fde-templates@v1
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Zip dist/ as <name>.zip
+        run: |
+          name="$(node -p "require('./package.json').name")"
+          (cd dist && zip -qr "../$name.zip" .)
+          echo "ZIP=$name.zip" >> "$GITHUB_ENV"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$ZIP" --generate-notes

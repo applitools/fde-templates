@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       kind:
-        description: "code (Node project: also typecheck, test, build) or skill."
+        description: "code (Node project: also typecheck, test, build), chrome-extension (also lint and browser tests) or skill."
         type: string
         default: code
       node-version:
@@ -28,7 +28,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node-version }}
-      - uses: applitools/fde-templates@v1
+      - if: ${{ inputs.kind != 'chrome-extension' }}
+        uses: applitools/fde-templates@v1
       - if: ${{ inputs.kind == 'code' }}
         run: npm ci
       - name: Typecheck
@@ -40,6 +41,28 @@ jobs:
       - name: Build
         if: ${{ inputs.kind == 'code' }}
         run: npm run build
+
+      # Chrome extensions build before the gates run, so the remote-code gate
+      # also scans the bundled output in dist/.
+      - if: ${{ inputs.kind == 'chrome-extension' }}
+        run: npm ci
+      - name: Typecheck
+        if: ${{ inputs.kind == 'chrome-extension' }}
+        run: npm run typecheck
+      - name: Lint
+        if: ${{ inputs.kind == 'chrome-extension' }}
+        run: npm run lint
+      - name: Build
+        if: ${{ inputs.kind == 'chrome-extension' }}
+        run: npm run build
+      - if: ${{ inputs.kind == 'chrome-extension' }}
+        uses: applitools/fde-templates@v1
+      - name: Install Chromium for the browser tests
+        if: ${{ inputs.kind == 'chrome-extension' }}
+        run: npx playwright install --with-deps chromium
+      - name: Tests
+        if: ${{ inputs.kind == 'chrome-extension' }}
+        run: npm test
 
   secret-scan:
     name: secret-scan

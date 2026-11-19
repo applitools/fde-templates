@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { parseFlatYaml, isPlaceholder, runGates, scanTextForSecrets, validateMeta } from './gates.mjs';
+import { parseFlatYaml, isPlaceholder, isBroadHostPattern, runGates, scanTextForRemoteCode, scanTextForSecrets, validateMeta } from './gates.mjs';
 
 function repo(files) {
   const root = mkdtempSync(join(tmpdir(), 'fde-gates-'));
@@ -158,6 +158,114 @@ test('one skill per repo: a second skill fails', () => {
   const one = { ...two };
   delete one['skills/autonomous-sync/SKILL.md'];
   assert.deepEqual(failures(repo(one)), []);
+});
+
+// ---------------------------------------------------------------- Chrome extensions
+
+const EXT_MANIFEST = {
+  manifest_version: 3,
+  name: 'x',
+  version: '0.1.0',
+  permissions: ['storage', 'notifications'],
+  content_scripts: [{ matches: ['https://*.applitools.com/*'], js: ['content.js'] }],
+};
+const EXT_README = `# x
+
+## Install
+
+Load unpacked.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| \`storage\` | Remembers the phrase you set |
+| \`notifications\` | Tells you when the phrase appears |
+| \`https://*.applitools.com/*\` | Reads Applitools pages to look for the phrase |
+
+## Support
+`;
+const EXT = {
+  'fde.yaml': GOOD_YAML.replace('type: integration', 'type: chrome-extension'),
+  'README.md': EXT_README,
+  '.github/dependabot.yml': GOOD['.github/dependabot.yml'],
+  'package.json': JSON.stringify({ name: 'x', version: '0.1.0' }),
+  'src/manifest.json': JSON.stringify(EXT_MANIFEST),
+  'src/background.ts': 'chrome.runtime.onMessage.addListener(() => {});',
+  'src/lib/match.test.ts': 'test',
+  'e2e/smoke.spec.ts': 'test',
+};
+const ext = (overrides = {}, manifest = {}) => {
+  const files = { ...EXT, 'src/manifest.json': JSON.stringify({ ...EXT_MANIFEST, ...manifest }), ...overrides };
+  for (const [k, v] of Object.entries(files)) if (v === null) delete files[k];
+  return repo(files);
+};
+const msgsOf = (root, opts) => failures(root, opts).map((r) => r.msg).join('\n');
+
+test('a complete Chrome extension passes', () => {
+  assert.deepEqual(failures(ext()), []);
+});
+
+test('extensions need the e2e smoke test; unit tests are a warning', () => {
+  assert.match(msgsOf(ext({ 'e2e/smoke.spec.ts': null })), /no browser smoke test in e2e\//);
+  const res = runGates(ext({ 'src/lib/match.test.ts': null }));
+  assert.deepEqual(res.filter((r) => r.level === 'fail'), []);
+  assert.match(res.find((r) => r.level === 'warn').msg, /no unit tests/);
+});
+
+test('manifest must exist, parse, be V3 and match the package version', () => {
+  assert.match(msgsOf(ext({ 'src/manifest.json': null })), /src\/manifest\.json is missing/);
+  const bad = repo({ ...EXT, 'src/manifest.json': '{ nope' });
+  assert.match(msgsOf(bad), /not valid JSON/);
+  assert.match(msgsOf(ext({}, { manifest_version: 2 })), /manifest_version is 2, not 3/);
+  assert.match(msgsOf(ext({}, { version: '0.2.0' })), /does not match package.json version "0.1.0"/);
+});
+
+test('a loosened content security policy fails', () => {
+  for (const policy of ["script-src 'self' 'unsafe-eval'", "script-src 'self' https://cdn.example.com", "script-src 'self' 'unsafe-inline'"]) {
+    assert.match(msgsOf(ext({}, { content_security_policy: { extension_pages: policy } })), /loosens the default policy/, policy);
+  }
+  assert.deepEqual(failures(ext({}, { content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" } })), []);
+});
+
+test('every permission and host pattern must be explained in README Permissions', () => {
+  assert.match(msgsOf(ext({}, { permissions: ['storage', 'notifications', 'tabs'] })), /"tabs" \(permissions\) is not explained/);
+  assert.match(msgsOf(ext({}, { host_permissions: ['https://api.example.com/*'] })), /"https:\/\/api\.example\.com\/\*" \(host_permissions\) is not explained/);
+  assert.match(msgsOf(ext({ 'README.md': EXT_README.replace('Remembers the phrase you set', '') })), /"storage" \(permissions\) is not explained/);
+  assert.match(msgsOf(ext({ 'README.md': EXT_README.replace(/## Permissions[\s\S]*?## Support/, '## Support') })), /no "## Permissions" section/);
+});
+
+test('broad host access needs a justification', () => {
+  for (const p of ['<all_urls>', '*://*/*', 'https://*/*']) {
+    assert.match(msgsOf(ext({}, { host_permissions: [p] })), /gives access to every site/, p);
+    const justified = EXT_README.replace('## Support', `| \`${p}\` | Customers run Autonomous on their own domains, which we cannot list |\n\n## Support`);
+    assert.deepEqual(failures(ext({ 'README.md': justified }, { host_permissions: [p] })), [], p);
+  }
+  assert.equal(isBroadHostPattern('https://*.applitools.com/*'), false);
+});
+
+test('TODO in README Permissions fails in a project, passes in a template', () => {
+  const todo = EXT_README.replace('Remembers the phrase you set', 'TODO say why it needs storage');
+  assert.match(msgsOf(ext({ 'README.md': todo })), /Permissions" section still contains TODO/);
+  assert.deepEqual(failures(ext({ 'README.md': todo }), { template: true }), []);
+});
+
+test('remote code in src or dist fails', () => {
+  assert.equal(scanTextForRemoteCode('eval(x)')[0].rule, 'eval');
+  assert.equal(scanTextForRemoteCode('const f = new Function("a", "return a")')[0].rule, 'new-Function');
+  assert.equal(scanTextForRemoteCode('<script src="https://cdn.example.com/x.js"></script>')[0].rule, 'remote-script-tag');
+  assert.equal(scanTextForRemoteCode("importScripts('https://cdn.example.com/x.js')")[0].rule, 'remote-importScripts');
+  assert.equal(scanTextForRemoteCode("await import('https://cdn.example.com/x.js')")[0].rule, 'remote-import');
+  assert.equal(scanTextForRemoteCode('<script src="popup.js"></script> page.evaluate(fn)').length, 0);
+  assert.equal(scanTextForRemoteCode('eval(x) // fde-gates:allow').length, 0);
+
+  assert.match(msgsOf(ext({ 'src/content.ts': 'eval(code)' })), /src\/content\.ts:1 runs code that is not in the package \(eval\)/);
+  assert.match(msgsOf(ext({ 'dist/background.js': 'var a=1;\nnew Function("x")' })), /dist\/background\.js:2 runs code/);
+  assert.deepEqual(failures(ext({ 'src/lib/x.test.ts': 'eval(1)' })), [], 'test files are not shipped');
+});
+
+test('extension checks do not run for other types', () => {
+  assert.deepEqual(failures(repo({ ...GOOD, 'src/x.ts': 'eval(code)' })), []);
 });
 
 test('one deliverable per repo: a nested fde.yaml fails', () => {

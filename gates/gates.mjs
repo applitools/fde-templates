@@ -16,7 +16,7 @@ import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const FIELDS = ['name', 'description', 'type', 'jira', 'owner', 'backup_owner', 'support', 'install'];
-export const TYPES = ['integration', 'companion-app', 'skill', 'internal-app'];
+export const TYPES = ['integration', 'companion-app', 'skill', 'internal-app', 'chrome-extension'];
 export const SUPPORT_LEVELS = ['as-is', 'best-effort', 'maintained', 'graduated'];
 
 // ---------------------------------------------------------------- helpers
@@ -240,6 +240,19 @@ export function checkTests(root, { type, files = listFiles(root) } = {}) {
       : [warn(gate, 'no eval cases in evals/', 'Add at least one eval case: a prompt and what a good result looks like')];
   }
   const tests = files.filter((f) => TEST_FILE.test(f));
+  if (type === 'chrome-extension') {
+    // Extensions need the browser smoke test. Unit tests are encouraged, not required.
+    const smoke = tests.filter((f) => f.startsWith('e2e/'));
+    const unit = tests.filter((f) => !f.startsWith('e2e/'));
+    return [
+      smoke.length
+        ? pass(gate, `${smoke.length} browser test file(s) in e2e/`)
+        : fail(gate, 'no browser smoke test in e2e/', 'Keep e2e/smoke.spec.ts from the template: it loads the extension in Chromium and checks it starts'),
+      unit.length
+        ? pass(gate, `${unit.length} unit test file(s) found`)
+        : warn(gate, 'no unit tests', 'Put logic in src/lib/ (no chrome.* calls there) and test it with Vitest'),
+    ];
+  }
   return tests.length
     ? [pass(gate, `${tests.length} test file(s) found`)]
     : [fail(gate, 'no test files found', 'Add unit tests. The PR cannot merge without them.')];
@@ -294,6 +307,153 @@ export function checkOneDeliverable(root, { files = listFiles(root) } = {}) {
     : [pass(gate, 'one deliverable in this repo')];
 }
 
+// ---------------------------------------------------------------- gates 8-10: Chrome extensions
+
+export const MANIFEST_PATH = 'src/manifest.json';
+
+/** Host access that covers every site: <all_urls>, or a pattern whose host is just "*". */
+export function isBroadHostPattern(p) {
+  return p === '<all_urls>' || /^[a-z*]+:\/\/\*\//i.test(p);
+}
+
+/** Every permission and host pattern a manifest asks for, each with where it came from. */
+export function manifestAccess(manifest) {
+  const out = [];
+  const add = (list, from) => {
+    for (const v of Array.isArray(list) ? list : []) if (typeof v === 'string') out.push({ value: v, from });
+  };
+  add(manifest.permissions, 'permissions');
+  add(manifest.optional_permissions, 'optional_permissions');
+  add(manifest.host_permissions, 'host_permissions');
+  add(manifest.optional_host_permissions, 'optional_host_permissions');
+  for (const cs of Array.isArray(manifest.content_scripts) ? manifest.content_scripts : []) add(cs?.matches, 'content_scripts.matches');
+  const seen = new Set();
+  return out.filter((a) => !seen.has(a.value) && seen.add(a.value));
+}
+
+/** Lines of the README "## Permissions" section, or null when there is none. */
+function permissionsSection(root) {
+  const file = ['README.md', 'readme.md', 'Readme.md'].map((f) => join(root, f)).find(existsSync);
+  if (!file) return null;
+  const lines = readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
+  const start = lines.findIndex((l) => /^##\s+Permissions/i.test(l));
+  if (start === -1) return null;
+  let end = lines.findIndex((l, i) => i > start && /^##\s+/.test(l));
+  if (end === -1) end = lines.length;
+  return lines.slice(start + 1, end);
+}
+
+/** True when some line names the permission and gives a reason of at least three words. */
+function explains(lines, value) {
+  return lines.some((line) => {
+    if (!line.includes(value)) return false;
+    const reason = line.replace(value, ' ').replace(/[|`*_:\-]/g, ' ');
+    return reason.split(/\s+/).filter((w) => /[a-z]/i.test(w)).length >= 3;
+  });
+}
+
+const UNSAFE_CSP = /'unsafe-eval'|'unsafe-inline'|https?:|(^|\s)\*(\s|;|$)/i;
+
+/** Manifest V3, version matches package.json, safe CSP, and every permission explained in the README. */
+export function checkManifest(root, { type, template = false } = {}) {
+  if (type !== 'chrome-extension') return [];
+  const gate = 'manifest';
+  const file = join(root, MANIFEST_PATH);
+  if (!existsSync(file)) return [fail(gate, `${MANIFEST_PATH} is missing`, 'Keep the manifest at src/manifest.json, as in the template')];
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    return [fail(gate, `${MANIFEST_PATH} is not valid JSON (${e.message})`, 'Fix the JSON syntax')];
+  }
+
+  const results = [];
+  if (manifest.manifest_version !== 3) {
+    results.push(fail(gate, `manifest_version is ${manifest.manifest_version ?? 'missing'}, not 3`, 'Use Manifest V3. Chrome no longer runs V2 extensions'));
+  }
+  const pkgFile = join(root, 'package.json');
+  const pkgVersion = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')).version : undefined;
+  if (manifest.version !== pkgVersion) {
+    results.push(fail(gate, `manifest version "${manifest.version}" does not match package.json version "${pkgVersion}"`, 'Set both to the same version'));
+  }
+  const csp = manifest.content_security_policy;
+  for (const [key, value] of Object.entries(csp && typeof csp === 'object' ? csp : {})) {
+    if (key === 'extension_pages' && typeof value === 'string' && UNSAFE_CSP.test(value)) {
+      results.push(fail(gate, `content_security_policy.extension_pages loosens the default policy: ${value}`, "Remove 'unsafe-eval', 'unsafe-inline' and remote sources. Bundle the code instead"));
+    }
+  }
+
+  const access = manifestAccess(manifest);
+  const lines = permissionsSection(root);
+  if (!lines) {
+    results.push(fail(gate, 'README has no "## Permissions" section', 'List every permission and host pattern in the manifest, each with a one-line reason'));
+  } else {
+    if (!template && lines.some((l) => /\bTODO\b/.test(l))) {
+      results.push(fail(gate, 'README "## Permissions" section still contains TODO', 'Give each permission a real reason'));
+    }
+    for (const a of access) {
+      if (explains(lines, a.value)) continue;
+      results.push(
+        isBroadHostPattern(a.value)
+          ? fail(gate, `"${a.value}" (${a.from}) gives access to every site and the README does not justify it`, 'Narrow it to the sites the extension needs, or explain in "## Permissions" why it needs every site')
+          : fail(gate, `"${a.value}" (${a.from}) is not explained in the README`, 'Add it to "## Permissions" with a one-line reason'),
+      );
+    }
+  }
+
+  if (!results.length) results.push(pass(gate, `Manifest V3, ${access.length} permission(s), all explained in the README`));
+  return results;
+}
+
+export const REMOTE_CODE_RULES = [
+  { id: 'eval', re: /\beval\s*\(/ },
+  { id: 'new-Function', re: /\bnew\s+Function\s*\(/ },
+  { id: 'remote-script-tag', re: /<script\b[^>]*\bsrc\s*=\s*["']?(?:https?:)?\/\//i },
+  { id: 'remote-importScripts', re: /\bimportScripts\s*\(\s*["'`](?:https?:)?\/\//i },
+  { id: 'remote-import', re: /\bimport\s*(?:\(\s*|[^'"`;]*?\bfrom\s*)["'`]https?:\/\//i },
+];
+
+export function scanTextForRemoteCode(text) {
+  const hits = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (line.includes('fde-gates:allow')) return;
+    for (const rule of REMOTE_CODE_RULES) if (rule.re.test(line)) hits.push({ line: i + 1, rule: rule.id });
+  });
+  return hits;
+}
+
+const CODE_EXT = /\.(?:[cm]?[jt]sx?|html?)$/i;
+
+/**
+ * Manifest V3 bans running code that is not in the package, and the Web Store
+ * rejects it. Scans src/ and, when it has been built, dist/ (bundled dependencies included).
+ */
+export function checkRemoteCode(root, { type, files = listFiles(root) } = {}) {
+  if (type !== 'chrome-extension') return [];
+  const gate = 'remote-code';
+  const targets = files.filter((f) => f.startsWith('src/') && CODE_EXT.test(f) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f));
+  const dist = join(root, 'dist');
+  const built = existsSync(dist);
+  if (built) {
+    const walkAll = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, e.name);
+        if (e.isDirectory()) walkAll(full);
+        else if (CODE_EXT.test(e.name)) targets.push(relative(root, full).split(sep).join('/'));
+      }
+    };
+    walkAll(dist);
+  }
+  const results = [];
+  for (const f of targets) {
+    for (const hit of scanTextForRemoteCode(readFileSync(join(root, f), 'utf8'))) {
+      results.push(fail(gate, `${f}:${hit.line} runs code that is not in the package (${hit.rule})`, 'Bundle the code instead. Manifest V3 forbids this and the Web Store rejects it'));
+    }
+  }
+  if (!results.length) results.push(pass(gate, built ? 'no remote code in src/ or dist/' : 'no remote code in src/ (dist/ not built, so bundled dependencies were not scanned)'));
+  return results;
+}
+
 // ---------------------------------------------------------------- runner
 
 export function runGates(root, { template = false, repoName } = {}) {
@@ -307,6 +467,8 @@ export function runGates(root, { template = false, repoName } = {}) {
     ...checkSecrets(root, files),
     ...checkTests(root, { type: meta.type, files }),
     ...checkSkills(root, { type: meta.type, template: isTemplate, files }),
+    ...checkManifest(root, { type: meta.type, template: isTemplate }),
+    ...checkRemoteCode(root, { type: meta.type, files }),
     ...checkOneDeliverable(root, { files }),
   ];
 }

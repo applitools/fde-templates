@@ -1,7 +1,7 @@
 # Runs the FDE gate script from this repo against the calling repo.
 # Used by .github/workflows/gates.yml and by each project's release workflow.
 name: FDE gates
-description: Checks fde.yaml, the README Install section, Dependabot, secrets, tests and skills.
+description: Checks fde.yaml, the README Install section, Dependabot, secrets, tests, skills and Chrome extension manifests.
 inputs:
   path:
     description: Root of the repo to check.
@@ -9,7 +9,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: FDE gates (fde.yaml, README, Dependabot, secrets, tests exist, skills)
+    - name: FDE gates (fde.yaml, README, Dependabot, secrets, tests exist, skills, extensions)
       shell: bash
       env:
         FDE_ROOT: ${{ inputs.path }}

@@ -1,17 +1,18 @@
 # FDE standards (short version)
 
-Every FDE repo is held to these. CI enforces the first seven on every pull request, and a failing check blocks the merge.
+Every FDE repo is held to these. CI enforces the first eight on every pull request, and a failing check blocks the merge.
 
 | # | Rule | Enforced by |
 |---|------|-------------|
 | 1 | `fde.yaml` at the repo root, all eight fields filled in | `gates` check |
 | 2 | README has an `## Install` section a customer can follow | `gates` check |
 | 3 | No secrets in the repo, ever | `gates` check and `secret-scan` |
-| 4 | Tests exist and pass (skills: eval cases, warning only) | `gates` check and `npm test` |
+| 4 | Tests exist and pass (skills: eval cases, warning only; Chrome extensions: the browser smoke test in `e2e/` is required, unit tests are a warning only) | `gates` check and `npm test` |
 | 5 | Dependabot is configured | `gates` check |
 | 6 | One deliverable per repo: one `fde.yaml`, and a skill repo holds one skill | `gates` check |
 | 7 | Code compiles with no type errors | `npm run typecheck` |
-| 8 | A human reviewer signs off in Jira after running `fde-code-review` | FDE review |
+| 8 | Chrome extensions: Manifest V3, manifest version matches `package.json`, no loosened content security policy, every permission and host pattern explained in the README `## Permissions` section, no remote code (`eval`, `new Function`, scripts loaded from a URL), and lint passes | `gates` check and `npm run lint` |
+| 9 | A human reviewer signs off in Jira after running `fde-code-review` | FDE review |
 
 ## Rules CI cannot check
 
