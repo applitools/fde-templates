@@ -49,6 +49,8 @@ Until the FDE Hub has a Request release button:
 4. Merge without pushing anything after the approval. The publisher compares the merged code with the approved code and refuses if they differ; a new push needs a new approval.
 5. Ask an FDE approver to publish it (`fde-publisher` → Run workflow, with the repo and the pull request number).
 
+**Hotfix** (a fix that must ship without the other work merged since the last release): create `hotfix/vX.Y` from the last release tag, make the fix there, and open the `Release vX.Y.Z` pull request into that branch instead of `main`. After it is published, merge the hotfix branch back into `main`. Say it is a hotfix in the title so reviewers pick it up first.
+
 ## Before you push
 
 ```
