@@ -37,12 +37,14 @@ Tests that talk to a real Eyes server are yours to set up, with your own account
 
 CI has no Applitools key, so live tests are skipped there. Reviewers run them with their own account.
 
-## Running the gates yourself
+## Before you push
 
 ```
-node .fde/gates.mjs
+npm run check
 ```
 
-CI does not use this copy. It runs the current gates straight from `applitools/fde-templates`, so a gate changed there applies to every repo at once. If your local run passes and CI fails, your copy is out of date: CI is right.
+Every FDE repo has this command, whatever its type. It runs everything CI runs for that type (type check, lint, tests, build and the FDE gates), so a green local run should mean a green `gates` check on your PR. The full-history secret scan runs only in CI. To run only the FDE gates: `node .fde/gates.mjs`.
+
+The gates in `.fde/` are a local copy. CI does not use this copy. It runs the published gates straight from `applitools/fde-templates` (the version tagged `v1`), so a published gate change applies to every repo at once. If your local run passes and CI fails, your copy is out of date: CI is right.
 
 Do not edit anything in `.fde/`.
