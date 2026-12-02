@@ -23,6 +23,20 @@ Every FDE repo is held to these. CI enforces the first eight on every pull reque
 - **One named owner and one named backup owner.** People, not teams.
 - **Name the repo for what it does.** The repo name and the `name` in `fde.yaml` are the same (the gates check this) and describe the deliverable: `eyes-qtest-integration`, `applitools-figma-fidelity`. No person's name, and no catch-all names such as `tools`, `skills` or `utils`. The reviewer checks the name at approval, and renaming later breaks every install link, so get it right at the start.
 
+## Testing against a real Applitools account
+
+Unit tests never need an Applitools account. They fake the Eyes server (the integration template shows how: `ApplitoolsClient` takes its own `fetch`) and must pass with no key set. That is what CI runs.
+
+Tests that talk to a real Eyes server are yours to set up, with your own account:
+
+- **Use your own Applitools account** or the sandbox account you were given for FDE work. Never a customer's key, and never a shared production key.
+- **Settings come from environment variables:** `APPLITOOLS_API_KEY`, and `APPLITOOLS_SERVER_URL` when the account is not on the public cloud (`https://eyesapi.applitools.com`). Keep them in `.env` (copy `.env.example`) or set them in your shell. `.env` is never committed.
+- **Live tests skip themselves when there is no key.** Put them in files ending `.live.test.ts` and wrap them in `describe.skipIf(!process.env.APPLITOOLS_API_KEY)`, so `npm test` passes on a machine without a key and says the live tests were skipped.
+- **Create your own test data.** Make the baselines and batches your tests rely on in your own account. Never copy screenshots, results or names out of a customer's account.
+- **Tell the next person how.** The README `## Develop` section says how to run the live tests and what the account needs (for example: "one batch named X with two tests"), so a reviewer can run them with their own key.
+
+CI has no Applitools key, so live tests are skipped there. Reviewers run them with their own account.
+
 ## Running the gates yourself
 
 ```
