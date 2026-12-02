@@ -6,6 +6,9 @@ inputs:
   path:
     description: Root of the repo to check.
     default: .
+  repo-name:
+    description: Name of the repo being checked, when it is not the repo running the workflow (fde-publisher sets this).
+    default: ''
 runs:
   using: composite
   steps:
@@ -13,4 +16,5 @@ runs:
       shell: bash
       env:
         FDE_ROOT: ${{ inputs.path }}
+        FDE_REPO_NAME: ${{ inputs.repo-name }}
       run: node "$GITHUB_ACTION_PATH/gates/gates.mjs" --root "$FDE_ROOT"

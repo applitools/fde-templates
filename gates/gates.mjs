@@ -498,7 +498,8 @@ function main() {
   const args = process.argv.slice(2);
   const rootIdx = args.indexOf('--root');
   const root = rootIdx >= 0 ? args[rootIdx + 1] : process.cwd();
-  const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1];
+  // FDE_REPO_NAME is set when another repo (fde-publisher) runs the gates on this one.
+  const repoName = process.env.FDE_REPO_NAME || process.env.GITHUB_REPOSITORY?.split('/')[1];
   const results = runGates(root, { template: args.includes('--template'), repoName });
   const inCI = !!process.env.GITHUB_ACTIONS;
 
