@@ -1,5 +1,5 @@
 # Runs the FDE gate script from this repo against the calling repo.
-# Used by .github/workflows/gates.yml and by each project's release workflow.
+# Used by .github/workflows/gates.yml and by applitools/fde-publisher.
 name: FDE gates
 description: Checks fde.yaml, the README Install section, Dependabot, secrets, tests, skills and Chrome extension manifests.
 inputs:

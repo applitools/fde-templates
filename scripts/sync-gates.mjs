@@ -37,7 +37,6 @@ function sync(target, kind) {
   copy('STANDARDS.md', '.fde/STANDARDS.md');
   copy('common/.github/pull_request_template.md', '.github/pull_request_template.md');
   copy(`common/.github/workflows/fde-gates.${kind}.yml`, '.github/workflows/fde-gates.yml');
-  copy(`common/.github/workflows/release.${kind}.yml`, '.github/workflows/release.yml');
   // Extensions are npm projects, so they share the code Dependabot config.
   if (!existsSync(join(target, '.github/dependabot.yml'))) copy(`common/dependabot.${kind === 'skill' ? 'skill' : 'code'}.yml`, '.github/dependabot.yml');
   if (!existsSync(join(target, '.gitignore'))) copy('common/.gitignore', '.gitignore');

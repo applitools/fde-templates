@@ -46,7 +46,7 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 | Remote code (Chrome extensions) | `src/` or the built `dist/` uses `eval`, `new Function`, or loads a script from a URL |
 | Lint (Chrome extensions) | `npm run lint` fails, including unsafe `innerHTML` |
 
-Each repo also gets a release workflow (push a `v1.0.0` tag to publish), a pull request checklist, and a `CLAUDE.md` so AI coding tools follow the same rules. The standards in short form: [gates/STANDARDS.md](gates/STANDARDS.md).
+Each repo also gets a pull request checklist and a `CLAUDE.md` so AI coding tools follow the same rules. The standards in short form: [gates/STANDARDS.md](gates/STANDARDS.md).
 
 ## Maintaining the templates
 
@@ -74,7 +74,7 @@ A change that would start failing repos that pass today should be announced firs
 
 ### Shared files that are still copied
 
-`init.mjs`, `STANDARDS.md`, the pull request checklist, the release workflow, and a local copy of the gate script (for `node .fde/gates.mjs` before pushing) are copied into each template. After changing one of them:
+`init.mjs`, `STANDARDS.md`, the pull request checklist, and a local copy of the gate script (for `node .fde/gates.mjs` before pushing) are copied into each template. After changing one of them:
 
 ```
 node scripts/sync-gates.mjs   # copy into the five templates checked out next to this repo
@@ -103,4 +103,4 @@ gh repo create applitools/fde-template-integration --private --source . --push
 gh repo edit applitools/fde-template-integration --template
 ```
 
-For the gates to block merges, each new project needs a branch rule on `main` that requires the `fde / gates` and `fde / secret-scan` checks. An org-level ruleset covering every repo with an `fde.yaml` is the low-effort way to do that once.
+The Applitools org is on GitHub Free, where private repos cannot require checks before a merge. The gates still run and report on every pull request, and `applitools/fde-publisher` runs them again on the exact commit it is asked to release, so nothing that fails them is ever published. Releases are made only by `fde-publisher`; see "Releasing" in [gates/STANDARDS.md](gates/STANDARDS.md).

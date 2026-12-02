@@ -37,6 +37,18 @@ Tests that talk to a real Eyes server are yours to set up, with your own account
 
 CI has no Applitools key, so live tests are skipped there. Reviewers run them with their own account.
 
+## Releasing
+
+Only `fde-publisher` releases anything. It publishes exactly the code a reviewer approved, as the FDE GitHub App, and it is the only way an FDE deliverable reaches a customer. **Never create a git tag or a GitHub release yourself.** Once a repo is public, GitHub refuses tags from anyone but the FDE App.
+
+Until the FDE Hub has a Request release button:
+
+1. Make sure your branch is up to date with `main`, then open a pull request named `Release vX.Y.Z` that only raises the version (`npm version minor --no-git-tag-version`; Chrome extensions also set it in `src/manifest.json`).
+2. In the description, say what changed since the last release and what the reviewer should try.
+3. A reviewer who did not write the code reviews everything since the last release (not just the version bump), runs `fde-code-review`, tries the deliverable, and approves.
+4. Merge without pushing anything after the approval. The publisher compares the merged code with the approved code and refuses if they differ; a new push needs a new approval.
+5. Ask an FDE approver to publish it (`fde-publisher` → Run workflow, with the repo and the pull request number).
+
 ## Before you push
 
 ```
