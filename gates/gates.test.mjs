@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { parseFlatYaml, isPlaceholder, isBroadHostPattern, runGates, scanTextForRemoteCode, scanTextForSecrets, validateMeta } from './gates.mjs';
+import { parseFlatYaml, parseProducts, isPlaceholder, isBroadHostPattern, runGates, scanTextForRemoteCode, scanTextForSecrets, validateMeta } from './gates.mjs';
 
 function repo(files) {
   const root = mkdtempSync(join(tmpdir(), 'fde-gates-'));
@@ -137,6 +137,20 @@ test('validateMeta works on plain values and catches a misspelled field', () => 
   const msgs = validateMeta(typo).map((r) => r.msg).join('\n');
   assert.match(msgs, /missing field: backup_owner/);
   assert.match(msgs, /"backup_onwer" is not an fde.yaml field/);
+});
+
+test('product is optional, and lists eyes, autonomous or both', () => {
+  const meta = parseFlatYaml(GOOD_YAML);
+  const fails = (m, opts) => validateMeta(m, opts).filter((r) => r.level === 'fail').map((r) => r.msg);
+  assert.deepEqual(fails(meta), []);
+  assert.deepEqual(fails({ ...meta, product: 'eyes' }), []);
+  assert.deepEqual(fails({ ...meta, ...parseFlatYaml('product: eyes, autonomous') }), []);
+  assert.deepEqual(fails({ ...meta, product: '[Autonomous]' }), []);
+  assert.match(fails({ ...meta, product: 'eyes, ufg' }).join(), /product "ufg" is not valid/);
+  assert.match(fails({ ...meta, product: '' }).join(), /product is empty/);
+  assert.match(fails({ ...meta, product: 'eyes, eyes' }).join(), /same product twice/);
+  assert.deepEqual(fails({ ...meta, product: '{{product}}' }, { template: true }), []);
+  assert.deepEqual(parseProducts(' Eyes , autonomous '), ['eyes', 'autonomous']);
 });
 
 test('jira: none is allowed for an internal-app only', () => {

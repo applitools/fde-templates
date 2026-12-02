@@ -18,6 +18,18 @@ import { pathToFileURL } from 'node:url';
 export const FIELDS = ['name', 'description', 'type', 'jira', 'owner', 'backup_owner', 'support', 'install'];
 export const TYPES = ['integration', 'companion-app', 'skill', 'internal-app', 'chrome-extension'];
 export const SUPPORT_LEVELS = ['as-is', 'best-effort', 'maintained', 'graduated'];
+/** Fields a repo may leave out. `product` says which Applitools products a deliverable works with. */
+export const OPTIONAL_FIELDS = ['product'];
+export const PRODUCTS = ['eyes', 'autonomous'];
+
+/** `product: eyes, autonomous` as a list. A deliverable can be for one product or both. */
+export function parseProducts(value) {
+  return String(value ?? '')
+    .replace(/^\[|\]$/g, '')
+    .split(',')
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+}
 
 // ---------------------------------------------------------------- helpers
 
@@ -92,7 +104,16 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
     }
   }
   for (const key of Object.keys(meta)) {
-    if (!FIELDS.includes(key)) results.push(fail(gate, `"${key}" is not an fde.yaml field`, `Allowed fields: ${FIELDS.join(', ')}`));
+    if (!FIELDS.includes(key) && !OPTIONAL_FIELDS.includes(key)) {
+      results.push(fail(gate, `"${key}" is not an fde.yaml field`, `Allowed fields: ${[...FIELDS, ...OPTIONAL_FIELDS].join(', ')}`));
+    }
+  }
+  if ('product' in meta && !(template && isPlaceholder(meta.product))) {
+    const products = parseProducts(meta.product);
+    const bad = products.filter((p) => !PRODUCTS.includes(p));
+    if (!products.length) results.push(fail(gate, 'product is empty', `Use one or both of: ${PRODUCTS.join(', ')}. Or leave the field out`));
+    else if (bad.length) results.push(fail(gate, `product "${bad.join(', ')}" is not valid`, `Use one or both of: ${PRODUCTS.join(', ')}, for example product: eyes, autonomous`));
+    else if (new Set(products).size !== products.length) results.push(fail(gate, 'product lists the same product twice', 'Name each product once'));
   }
 
   if (meta.type && !TYPES.includes(meta.type)) {
