@@ -37,7 +37,7 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 | Gate | Blocks the merge when |
 |---|---|
 | `fde.yaml` | A field is missing, a placeholder, or not an allowed value |
-| README | There is no `## Install` section, or it still says TODO |
+| README | There is no `## Install` section, or it is empty. A TODO in it is a warning while you work, and blocks the release: the publisher runs the gates with `release: true` |
 | Secrets | A key, token or `.env` file is in the repo (current files and full git history) |
 | Tests | There are no test files, or `npm test` fails. Skills get a warning for missing eval cases instead. Chrome extensions must have the browser smoke test in `e2e/`, and get a warning for missing unit tests |
 | Dependabot | `.github/dependabot.yml` is missing |

@@ -98,9 +98,9 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
 
   for (const field of FIELDS) {
     if (!(field in meta)) {
-      results.push(fail(gate, `missing field: ${field}`, 'Run: node .fde/init.mjs'));
+      results.push(fail(gate, `missing field: ${field}`, 'Set it in fde.yaml. In a new repo, node .fde/init.mjs fills it in for you'));
     } else if (isPlaceholder(meta[field]) && !template) {
-      results.push(fail(gate, `${field} is still a placeholder`, 'Run: node .fde/init.mjs'));
+      results.push(fail(gate, `${field} is still a placeholder`, 'Set it in fde.yaml. In a new repo, node .fde/init.mjs fills it in for you'));
     }
   }
   for (const key of Object.keys(meta)) {
@@ -147,14 +147,18 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
 
 export function checkMetadata(root, { template = false, repoName } = {}) {
   const file = join(root, 'fde.yaml');
-  if (!existsSync(file)) return { meta: {}, results: [fail('fde.yaml', 'fde.yaml is missing', 'Run: node .fde/init.mjs')] };
+  if (!existsSync(file)) return { meta: {}, results: [fail('fde.yaml', 'fde.yaml is missing', 'Add an fde.yaml with the eight fields (see gates/STANDARDS.md), or bring the repo in with the Bring a repo up to standards form')] };
   const meta = parseFlatYaml(readFileSync(file, 'utf8'));
   return { meta, results: validateMeta(meta, { template, repoName }) };
 }
 
 // ---------------------------------------------------------------- gate 2: README Install
 
-export function checkReadme(root, { template = false } = {}) {
+/**
+ * An Install section that still says TODO is a warning while the repo is being worked on, and a
+ * failure when it's being released (`release`, set by the publisher): customers must never get a TODO.
+ */
+export function checkReadme(root, { template = false, release = false } = {}) {
   const gate = 'readme';
   const file = ['README.md', 'readme.md', 'Readme.md'].map((f) => join(root, f)).find(existsSync);
   if (!file) return [fail(gate, 'README.md is missing', 'Add a README.md with an "## Install" section')];
@@ -170,7 +174,8 @@ export function checkReadme(root, { template = false } = {}) {
 
   if (!body.length) return [fail(gate, 'README "## Install" section is empty', 'Write the exact steps a customer runs')];
   if (!template && body.some((l) => /\bTODO\b/.test(l))) {
-    return [fail(gate, 'README "## Install" section still contains TODO', 'Replace the TODO lines with real steps, then test them on a clean machine')];
+    const fix = 'Replace the TODO lines with real steps, then test them on a clean machine';
+    return release ? [fail(gate, 'README "## Install" section still contains TODO', `${fix}. A release can't ship with it`)] : [warn(gate, 'README "## Install" section still contains TODO', `${fix}. It must be done before a release`)];
   }
   return [pass(gate, 'README has an Install section')];
 }
@@ -421,7 +426,8 @@ export function checkManifest(root, { type, template = false } = {}) {
   }
   const pkgFile = join(root, 'package.json');
   const pkgVersion = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')).version : undefined;
-  if (manifest.version !== pkgVersion) {
+  // A package.json without a version (an existing extension that never used one) has nothing to compare.
+  if (pkgVersion !== undefined && manifest.version !== pkgVersion) {
     results.push(fail(gate, `manifest version "${manifest.version}" does not match package.json version "${pkgVersion}"`, 'Set both to the same version'));
   }
   const csp = manifest.content_security_policy;
@@ -531,14 +537,14 @@ export function checkAction(root) {
  * `kind` is the gates workflow's kind: code, chrome-extension, skill, or basic (the lighter
  * gates for stacks the templates don't cover yet: nothing is built or run, tests only warn).
  */
-export function runGates(root, { template = false, repoName, kind } = {}) {
+export function runGates(root, { template = false, repoName, kind, release = false } = {}) {
   const files = listFiles(root);
   const isTemplate = template || /^fde-template-/.test(repoName ?? '');
   const { meta, results } = checkMetadata(root, { template: isTemplate, repoName });
   return [
     ...results,
     ...(kind === 'basic' ? [pass('kind', 'lighter gates: this stack is not built or tested here yet')] : []),
-    ...checkReadme(root, { template: isTemplate }),
+    ...checkReadme(root, { template: isTemplate, release }),
     ...checkDependabot(root),
     ...checkSecrets(root, files),
     ...checkTests(root, { type: meta.type, kind, files }),
@@ -557,7 +563,9 @@ function main() {
   // FDE_REPO_NAME is set when another repo (fde-publisher) runs the gates on this one.
   const repoName = process.env.FDE_REPO_NAME || process.env.GITHUB_REPOSITORY?.split('/')[1];
   // FDE_KIND comes from the gates workflow's kind input (see action.yml).
-  const results = runGates(root, { template: args.includes('--template'), repoName, kind: process.env.FDE_KIND || undefined });
+  // FDE_RELEASE is set by the publisher: the stricter rules for what customers get.
+  const release = ['1', 'true'].includes(process.env.FDE_RELEASE ?? '');
+  const results = runGates(root, { template: args.includes('--template'), repoName, kind: process.env.FDE_KIND || undefined, release });
   const inCI = !!process.env.GITHUB_ACTIONS;
 
   const label = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' };
