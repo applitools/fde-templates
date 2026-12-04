@@ -287,3 +287,48 @@ test('one deliverable per repo: a nested fde.yaml fails', () => {
   assert.match(msgs, /more than one deliverable in this repo: tools\/other\/fde\.yaml/);
   assert.deepEqual(failures(repo(GOOD)), []);
 });
+
+// ---------------------------------------------------------------- existing repos brought into FDE
+
+test('an existing repo may keep its own name, capitals and all; anything else must still match', () => {
+  const yaml = GOOD_YAML.replace('name: eyes-qtest-integration', 'name: ImageTester');
+  assert.deepEqual(failures(repo({ ...GOOD, 'fde.yaml': yaml }), { repoName: 'ImageTester' }), []);
+  assert.match(msgsOf(repo({ ...GOOD, 'fde.yaml': yaml }), { repoName: 'imagetester' }), /must be lowercase with hyphens/);
+  assert.match(msgsOf(repo({ ...GOOD, 'fde.yaml': yaml })), /must be lowercase with hyphens/, 'no repo name: the new-repo rule');
+});
+
+test('lighter gates (kind basic): tests only warn, and Java, Python and C# tests count', () => {
+  const { ['src/a.test.ts']: _, ...noTests } = GOOD;
+  const res = runGates(repo(noTests), { kind: 'basic' });
+  assert.deepEqual(res.filter((r) => r.level === 'fail'), []);
+  assert.match(res.find((r) => r.gate === 'tests').msg, /no test files found/);
+  assert.equal(res.find((r) => r.gate === 'tests').level, 'warn');
+  assert.match(res.find((r) => r.gate === 'kind').msg, /lighter gates/);
+  for (const t of ['src/test/java/com/x/FooTest.java', 'tests/test_report.py', 'Helper.Tests/ActivityTests.cs']) {
+    const r = runGates(repo({ ...noTests, [t]: 'x' }), { kind: 'basic' }).find((x) => x.gate === 'tests');
+    assert.equal(r.level, 'pass', t);
+  }
+  assert.match(msgsOf(repo(noTests)), /no test files/, 'full gates still require tests');
+  assert.deepEqual(failures(repo({ ...noTests, 'README.md': '# x\n' }), { kind: 'basic' }).map((r) => r.gate), ['readme'], 'the other gates still apply');
+});
+
+test('a GitHub Action must commit the file action.yml runs', () => {
+  const action = "name: x\nruns:\n  using: node24\n  main: dist/index.js\n";
+  assert.match(msgsOf(repo({ ...GOOD, 'action.yml': action })), /runs dist\/index\.js, which is not committed/);
+  const built = repo({ ...GOOD, 'action.yml': action, 'dist/index.js': 'x' });
+  assert.equal(runGates(built).find((r) => r.gate === 'action').msg, 'dist/index.js is committed');
+  assert.match(msgsOf(repo({ ...GOOD, 'action.yml': 'runs:\n  using: node20\n' })), /has no runs\.main/);
+  assert.equal(runGates(repo({ ...GOOD, 'action.yml': 'runs:\n  using: composite\n' })).find((r) => r.gate === 'action').level, 'pass');
+  assert.equal(runGates(repo(GOOD)).find((r) => r.gate === 'action'), undefined, 'not an action: no action gate');
+});
+
+test('an existing extension may keep manifest.json at the top of the repo', () => {
+  const top = { ...EXT, 'manifest.json': JSON.stringify(EXT_MANIFEST), 'background.js': 'chrome.runtime.onMessage.addListener(() => {});' };
+  delete top['src/manifest.json'];
+  delete top['src/background.ts'];
+  assert.deepEqual(failures(repo(top)), []);
+  assert.match(msgsOf(repo({ ...top, 'content.js': 'eval(code)' })), /content\.js:1 runs code that is not in the package/);
+  assert.deepEqual(failures(repo({ ...top, 'e2e/helper.js': 'eval(1)' })), [], 'tests are not shipped');
+  const other = { ...top, 'manifest.json': JSON.stringify({ name: 'not an extension manifest' }) };
+  assert.match(msgsOf(repo(other)), /src\/manifest\.json is missing/, 'a manifest.json without manifest_version is not the extension manifest');
+});
