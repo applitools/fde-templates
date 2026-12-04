@@ -66,10 +66,22 @@ test('bad enum values, bad jira key, same owner, name mismatch', () => {
   for (const re of [/type "cli"/, /support "gold"/, /jira "SUP-9"/, /same person/, /does not match the repo name/]) assert.match(msgs, re);
 });
 
-test('README needs an Install section without TODO', () => {
+test('README needs an Install section; a TODO in it warns while working and fails a release', () => {
   assert.match(failures(repo({ ...GOOD, 'README.md': '# x\n' }))[0].msg, /no "## Install"/);
-  assert.match(failures(repo({ ...GOOD, 'README.md': '## Install\n\nTODO: steps\n' }))[0].msg, /still contains TODO/);
   assert.match(failures(repo({ ...GOOD, 'README.md': '## Install\n\n<!-- steps -->\n\n## Use\n' }))[0].msg, /is empty/);
+  const todo = repo({ ...GOOD, 'README.md': '## Install\n\nTODO: steps\n' });
+  assert.deepEqual(failures(todo), [], 'not a failure while the repo is being worked on');
+  const w = runGates(todo).find((r) => r.gate === 'readme');
+  assert.deepEqual([w.level, w.msg], ['warn', 'README "## Install" section still contains TODO']);
+  assert.match(w.fix, /before a release/);
+  assert.match(failures(todo, { release: true })[0].msg, /still contains TODO/, 'the publisher fails it');
+});
+
+test('fde.yaml fix hints work for repos made from a template and for existing ones', () => {
+  const r = failures(repo({ ...GOOD, 'fde.yaml': GOOD_YAML.replace('jira: FDE-123', 'jira: TODO') }))[0];
+  assert.match(r.fix, /^Set it in fde\.yaml\. In a new repo, node \.fde\/init\.mjs fills it in for you$/);
+  const { ['fde.yaml']: _, ...noYaml } = GOOD;
+  assert.match(failures(repo(noYaml))[0].fix, /Bring a repo up to standards form/);
 });
 
 test('Dependabot is required', () => {
@@ -233,6 +245,8 @@ test('manifest must exist, parse, be V3 and match the package version', () => {
   assert.match(msgsOf(bad), /not valid JSON/);
   assert.match(msgsOf(ext({}, { manifest_version: 2 })), /manifest_version is 2, not 3/);
   assert.match(msgsOf(ext({}, { version: '0.2.0' })), /does not match package.json version "0.1.0"/);
+  // An existing extension whose package.json has no version: nothing to compare, so no failure.
+  assert.deepEqual(failures(ext({ 'package.json': JSON.stringify({ name: 'x' }) }, { version: '1.0.0' })), []);
 });
 
 test('a loosened content security policy fails', () => {

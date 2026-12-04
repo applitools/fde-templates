@@ -12,6 +12,9 @@ inputs:
   kind:
     description: The gates workflow's kind (code, chrome-extension, skill or basic). basic is the lighter gates, where tests only warn.
     default: ''
+  release:
+    description: Set to true by fde-publisher. Checks what customers get more strictly (an Install section that still says TODO fails instead of warning).
+    default: ''
 runs:
   using: composite
   steps:
@@ -21,4 +24,5 @@ runs:
         FDE_ROOT: ${{ inputs.path }}
         FDE_REPO_NAME: ${{ inputs.repo-name }}
         FDE_KIND: ${{ inputs.kind }}
+        FDE_RELEASE: ${{ inputs.release }}
       run: node "$GITHUB_ACTION_PATH/gates/gates.mjs" --root "$FDE_ROOT"
