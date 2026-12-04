@@ -123,8 +123,10 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
     results.push(fail(gate, `support "${meta.support}" is not valid`, `Use one of: ${SUPPORT_LEVELS.join(', ')}`));
   }
   if (!template) {
-    if (meta.name && !isPlaceholder(meta.name) && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(meta.name)) {
-      results.push(fail(gate, `name "${meta.name}" must be lowercase with hyphens`, 'Example: eyes-qtest-integration'));
+    // New repos are lowercase with hyphens. An existing repo brought into FDE keeps its name
+    // (ImageTester, UiPath-ApplitoolsEyesHelper), so a name equal to the repo's is always fine.
+    if (meta.name && !isPlaceholder(meta.name) && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(meta.name) && meta.name !== repoName) {
+      results.push(fail(gate, `name "${meta.name}" must be lowercase with hyphens`, 'Example: eyes-qtest-integration. An existing repo may instead use its exact repo name'));
     }
     if (meta.name && repoName && !isPlaceholder(meta.name) && meta.name !== repoName) {
       results.push(fail(gate, `name "${meta.name}" does not match the repo name "${repoName}"`, 'Set name to the repo name'));
@@ -252,8 +254,16 @@ export function checkSecrets(root, files = listFiles(root)) {
 
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$)|((^|\/)(tests?|__tests__)\/.+\.[cm]?[jt]sx?$)|(^|\/)src\/test\/.+\.(java|kt)$|((^|\/)test_[^/]+\.py$)|(_test\.(py|go)$)/;
 
-export function checkTests(root, { type, files = listFiles(root) } = {}) {
+export function checkTests(root, { type, kind, files = listFiles(root) } = {}) {
   const gate = 'tests';
+  if (kind === 'basic') {
+    // Lighter gates, for stacks the templates don't cover yet (Java, C#, Python, mobile):
+    // the gates don't build or run anything, so tests are encouraged but not required.
+    const tests = files.filter((f) => TEST_FILE.test(f) || /(^|\/)[^/]*Tests?\.cs$/.test(f));
+    return tests.length
+      ? [pass(gate, `${tests.length} test file(s) found (lighter gates: not run here)`)]
+      : [warn(gate, 'no test files found', 'Add tests. With the lighter gates they are not required yet, but they will be when this stack gets full gates')];
+  }
   if (type === 'skill') {
     const evals = files.filter((f) => /^evals\/.+\.(md|json|ya?ml)$/i.test(f) && !/(readme|example-case)\.md$/i.test(f));
     return evals.length
@@ -332,6 +342,23 @@ export function checkOneDeliverable(root, { files = listFiles(root) } = {}) {
 
 export const MANIFEST_PATH = 'src/manifest.json';
 
+/**
+ * Where the extension's manifest is: src/manifest.json (the template's layout) or, for an
+ * existing extension brought into FDE, manifest.json at the top of the repo. Null when neither.
+ */
+export function findManifest(root) {
+  if (existsSync(join(root, MANIFEST_PATH))) return MANIFEST_PATH;
+  const top = join(root, 'manifest.json');
+  if (existsSync(top)) {
+    try {
+      if ('manifest_version' in JSON.parse(readFileSync(top, 'utf8'))) return 'manifest.json';
+    } catch {
+      return 'manifest.json'; // let checkManifest report the bad JSON
+    }
+  }
+  return null;
+}
+
 /** Host access that covers every site: <all_urls>, or a pattern whose host is just "*". */
 export function isBroadHostPattern(p) {
   return p === '<all_urls>' || /^[a-z*]+:\/\/\*\//i.test(p);
@@ -379,13 +406,13 @@ const UNSAFE_CSP = /'unsafe-eval'|'unsafe-inline'|https?:|(^|\s)\*(\s|;|$)/i;
 export function checkManifest(root, { type, template = false } = {}) {
   if (type !== 'chrome-extension') return [];
   const gate = 'manifest';
-  const file = join(root, MANIFEST_PATH);
-  if (!existsSync(file)) return [fail(gate, `${MANIFEST_PATH} is missing`, 'Keep the manifest at src/manifest.json, as in the template')];
+  const where = findManifest(root);
+  if (!where) return [fail(gate, `${MANIFEST_PATH} is missing`, 'Keep the manifest at src/manifest.json, as in the template (or manifest.json at the top of an existing extension)')];
   let manifest;
   try {
-    manifest = JSON.parse(readFileSync(file, 'utf8'));
+    manifest = JSON.parse(readFileSync(join(root, where), 'utf8'));
   } catch (e) {
-    return [fail(gate, `${MANIFEST_PATH} is not valid JSON (${e.message})`, 'Fix the JSON syntax')];
+    return [fail(gate, `${where} is not valid JSON (${e.message})`, 'Fix the JSON syntax')];
   }
 
   const results = [];
@@ -452,7 +479,9 @@ const CODE_EXT = /\.(?:[cm]?[jt]sx?|html?)$/i;
 export function checkRemoteCode(root, { type, files = listFiles(root) } = {}) {
   if (type !== 'chrome-extension') return [];
   const gate = 'remote-code';
-  const targets = files.filter((f) => f.startsWith('src/') && CODE_EXT.test(f) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f));
+  // An extension laid out without src/ (manifest at the top) keeps its code anywhere in the repo.
+  const inCode = findManifest(root) === 'manifest.json' ? (f) => !/^(e2e|tests?|node_modules|dist)\//.test(f) : (f) => f.startsWith('src/');
+  const targets = files.filter((f) => inCode(f) && CODE_EXT.test(f) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f));
   const dist = join(root, 'dist');
   const built = existsSync(dist);
   if (built) {
@@ -475,18 +504,45 @@ export function checkRemoteCode(root, { type, files = listFiles(root) } = {}) {
   return results;
 }
 
+// ---------------------------------------------------------------- gate 11: GitHub Actions
+
+/**
+ * A GitHub Action runs from the repo itself at a tag, so the file action.yml points to must be
+ * committed. In CI the gates run on a fresh checkout before anything is built, so "exists" means
+ * "committed". (The gates workflow also checks it matches the source after a build.)
+ */
+export function checkAction(root) {
+  const file = ['action.yml', 'action.yaml'].find((f) => existsSync(join(root, f)));
+  if (!file) return [];
+  const gate = 'action';
+  const text = readFileSync(join(root, file), 'utf8');
+  const using = text.match(/^\s*using:\s*['"]?([\w-]+)/m)?.[1] ?? '';
+  if (!/^node\d+$/.test(using)) return [pass(gate, `${file} runs with ${using || 'an unknown runtime'}; nothing to check`)];
+  const main = text.match(/^\s*main:\s*['"]?([^'"\s#]+)/m)?.[1];
+  if (!main) return [fail(gate, `${file} has no runs.main`, 'Point runs.main at the built file, for example dist/index.js')];
+  return existsSync(join(root, main))
+    ? [pass(gate, `${main} is committed`)]
+    : [fail(gate, `${file} runs ${main}, which is not committed`, 'Build it (npm run build) and commit it: customers run the committed file')];
+}
+
 // ---------------------------------------------------------------- runner
 
-export function runGates(root, { template = false, repoName } = {}) {
+/**
+ * `kind` is the gates workflow's kind: code, chrome-extension, skill, or basic (the lighter
+ * gates for stacks the templates don't cover yet: nothing is built or run, tests only warn).
+ */
+export function runGates(root, { template = false, repoName, kind } = {}) {
   const files = listFiles(root);
   const isTemplate = template || /^fde-template-/.test(repoName ?? '');
   const { meta, results } = checkMetadata(root, { template: isTemplate, repoName });
   return [
     ...results,
+    ...(kind === 'basic' ? [pass('kind', 'lighter gates: this stack is not built or tested here yet')] : []),
     ...checkReadme(root, { template: isTemplate }),
     ...checkDependabot(root),
     ...checkSecrets(root, files),
-    ...checkTests(root, { type: meta.type, files }),
+    ...checkTests(root, { type: meta.type, kind, files }),
+    ...checkAction(root),
     ...checkSkills(root, { type: meta.type, template: isTemplate, files }),
     ...checkManifest(root, { type: meta.type, template: isTemplate }),
     ...checkRemoteCode(root, { type: meta.type, files }),
@@ -500,7 +556,8 @@ function main() {
   const root = rootIdx >= 0 ? args[rootIdx + 1] : process.cwd();
   // FDE_REPO_NAME is set when another repo (fde-publisher) runs the gates on this one.
   const repoName = process.env.FDE_REPO_NAME || process.env.GITHUB_REPOSITORY?.split('/')[1];
-  const results = runGates(root, { template: args.includes('--template'), repoName });
+  // FDE_KIND comes from the gates workflow's kind input (see action.yml).
+  const results = runGates(root, { template: args.includes('--template'), repoName, kind: process.env.FDE_KIND || undefined });
   const inCI = !!process.env.GITHUB_ACTIONS;
 
   const label = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' };

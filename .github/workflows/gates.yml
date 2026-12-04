@@ -9,7 +9,10 @@ on:
   workflow_call:
     inputs:
       kind:
-        description: "code (Node project: also typecheck, test, build), chrome-extension (also lint and browser tests) or skill."
+        description: >-
+          code (Node project: also typecheck, test, build; a GitHub Action also checks dist/ matches the source),
+          chrome-extension (also lint and browser tests), skill, or basic (the lighter gates for stacks the
+          templates don't cover yet, such as Java, C#, Python or mobile: nothing is built or run, and tests only warn).
         type: string
         default: code
       node-version:
@@ -30,6 +33,8 @@ jobs:
           node-version: ${{ inputs.node-version }}
       - if: ${{ inputs.kind != 'chrome-extension' }}
         uses: applitools/fde-templates@v1
+        with:
+          kind: ${{ inputs.kind }}
       - if: ${{ inputs.kind == 'code' }}
         run: npm ci
       - name: Typecheck
@@ -41,6 +46,16 @@ jobs:
       - name: Build
         if: ${{ inputs.kind == 'code' }}
         run: npm run build
+      # A GitHub Action runs the committed build from the repo, so it must be the build of this source.
+      - name: Check dist/ matches the source (GitHub Actions)
+        if: ${{ inputs.kind == 'code' && hashFiles('action.yml', 'action.yaml') != '' }}
+        run: |
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            git status --short -- dist
+            echo "::error title=FDE gate: action::dist/ doesn't match the source. Run npm run build and commit dist/."
+            exit 1
+          fi
+          echo "dist/ matches the source"
 
       # Chrome extensions build before the gates run, so the remote-code gate
       # also scans the bundled output in dist/.
@@ -57,6 +72,8 @@ jobs:
         run: npm run build
       - if: ${{ inputs.kind == 'chrome-extension' }}
         uses: applitools/fde-templates@v1
+        with:
+          kind: ${{ inputs.kind }}
       - name: Install Chromium for the browser tests
         if: ${{ inputs.kind == 'chrome-extension' }}
         run: npx playwright install --with-deps chromium

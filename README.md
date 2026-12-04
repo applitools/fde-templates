@@ -45,8 +45,20 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 | Manifest (Chrome extensions) | Not Manifest V3, version differs from `package.json`, the content security policy is loosened, or a permission or host pattern is not explained in the README `## Permissions` section. Access to every site (`<all_urls>`, `*://*/*`) needs a written justification there |
 | Remote code (Chrome extensions) | `src/` or the built `dist/` uses `eval`, `new Function`, or loads a script from a URL |
 | Lint (Chrome extensions) | `npm run lint` fails, including unsafe `innerHTML` |
+| Action (GitHub Actions) | The file `action.yml` runs is not committed, or the committed `dist/` isn't the build of the source |
 
 Each repo also gets a pull request checklist and a `CLAUDE.md` so AI coding tools follow the same rules. The standards in short form: [gates/STANDARDS.md](gates/STANDARDS.md).
+
+## Existing repos
+
+A repo that was built before FDE had standards is brought up to them with the **Bring a repo up to standards** form in `applitools/fde-requests`. The FDE App opens one pull request that adds only what is missing: `fde.yaml`, Dependabot, the gates workflow, an `## Install` section with a TODO for the owner to fill in, and `.gitignore` lines for env files and logs.
+
+Two allowances for existing repos:
+
+- **Name:** `fde.yaml` may use the repo's exact name, capitals included (`ImageTester`), instead of lowercase with hyphens.
+- **Extension layout:** a Chrome extension may keep `manifest.json` at the top of the repo instead of `src/manifest.json`.
+
+**Lighter gates (`kind: basic`)** are for stacks the templates don't cover yet: Java, C#, Python, mobile. They check `fde.yaml`, the README, Dependabot and secrets (current files and full history), but build and run nothing, and missing tests are only a warning. They move to full gates when their stack gets a template.
 
 ## Maintaining the templates
 
