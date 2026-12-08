@@ -41,15 +41,13 @@ CI has no Applitools key, so live tests are skipped there. Reviewers run them wi
 
 Only `fde-publisher` releases anything. It publishes exactly the code a reviewer approved, as the FDE GitHub App, and it is the only way an FDE deliverable reaches a customer. **Never create a git tag or a GitHub release yourself.** Once a repo is public, GitHub refuses tags from anyone but the FDE App.
 
-Until the FDE Hub has a Request release button:
+1. **Get every change reviewed.** Before you merge a pull request into `main`, someone else in the FDE team approves it. A change merged without a review has to be reviewed with the release, by someone who didn't write it.
+2. **Request the release** on the FDE Hub: <https://fde.applioracle.com/release>. Pick the repo and how big the change is. The FDE App opens a `Release vX.Y.Z` pull request that raises the version, lists what ships, and asks the FDE team to approve it.
+3. **That's it.** When a release approver approves the pull request, the publish job begins within 5 minutes and takes about a minute. The pull request gets a comment when it's published, or says what stopped it. Follow it on <https://fde.applioracle.com/releases>.
 
-1. Make sure your branch is up to date with `main`, then open a pull request named `Release vX.Y.Z` that only raises the version (`npm version minor --no-git-tag-version`; Chrome extensions also set it in `src/manifest.json`).
-2. In the description, say what changed since the last release and what the reviewer should try.
-3. A reviewer who did not write the code reviews everything since the last release (not just the version bump), runs `fde-code-review`, tries the deliverable, and approves.
-4. Merge without pushing anything after the approval. The publisher compares the merged code with the approved code and refuses if they differ; a new push needs a new approval.
-5. Ask an FDE approver to publish it (`fde-publisher` → Run workflow, with the repo and the pull request number).
+**Approving a release:** open the pull request, then Files changed → Review changes → **Approve**. Review everything since the last release, not just the version bump: the FDE App's comment lists it and flags anything merged without a review. Approve before anyone merges it. A merge without an approval releases nothing, and a merged pull request can't be approved, so it would have to be requested again. On the first release of a private repo, approving makes the repo public: check its history for customer names first. The FDE App's comment names who can approve.
 
-**Hotfix** (a fix that must ship without the other work merged since the last release): create `hotfix/vX.Y` from the last release tag, make the fix there, and open the `Release vX.Y.Z` pull request into that branch instead of `main`. After it is published, merge the hotfix branch back into `main`. Say it is a hotfix in the title so reviewers pick it up first.
+**Hotfix** (a fix that must ship without the other work merged since the last release): create `hotfix/vX.Y` from the last release tag, make the fix there, and open a `Release vX.Y.Z` pull request into that branch instead of `main`, raising the version yourself. The Hub doesn't request these, so once it's approved, ask an FDE approver to publish it (`fde-publisher` → Run workflow, with the repo and the pull request number). After it is published, merge the hotfix branch back into `main`. Say it is a hotfix in the title so reviewers pick it up first.
 
 ## Before you push
 
