@@ -17,7 +17,9 @@ import { pathToFileURL } from 'node:url';
 
 export const FIELDS = ['name', 'description', 'type', 'jira', 'owner', 'backup_owner', 'support', 'install'];
 export const TYPES = ['integration', 'companion-app', 'skill', 'internal-app', 'chrome-extension'];
-export const SUPPORT_LEVELS = ['as-is', 'best-effort', 'maintained', 'graduated'];
+// best-effort: the FDE team supports it, the support team doesn't. maintained: the FDE team supports it and
+// the support team is trained on it. graduated: a real Applitools product. (as-is is no longer offered.)
+export const SUPPORT_LEVELS = ['best-effort', 'maintained', 'graduated'];
 /** Fields a repo may leave out. `product` says which Applitools products a deliverable works with. */
 export const OPTIONAL_FIELDS = ['product'];
 export const PRODUCTS = ['eyes', 'autonomous'];
