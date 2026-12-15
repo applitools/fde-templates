@@ -5,13 +5,13 @@
 // Usage:
 //   node scripts/new-project.mjs --type integration --name eyes-qtest-integration \
 //     --jira FDE-123 --description "Sends Eyes results to qTest test runs." \
-//     --owner "First Last" --backup-owner "First Last" [--support best-effort] [--run]
+//     --owner "First Last" --backup-owner "First Last" [--support best-effort] [--product "eyes, autonomous"] [--run]
 
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { TYPES, SUPPORT_LEVELS } from '../gates/gates.mjs';
+import { TYPES, SUPPORT_LEVELS, PRODUCTS, parseProducts } from '../gates/gates.mjs';
 
 const ORG = 'applitools';
 const { values: v } = parseArgs({
@@ -23,6 +23,7 @@ const { values: v } = parseArgs({
     owner: { type: 'string' },
     'backup-owner': { type: 'string' },
     support: { type: 'string', default: 'best-effort' },
+    product: { type: 'string' },
     run: { type: 'boolean', default: false },
   },
 });
@@ -35,6 +36,8 @@ if ((v.description ?? '').length < 10) problems.push('--description must be a fu
 if (!v.owner) problems.push('--owner is required (a named person)');
 if (!v['backup-owner']) problems.push('--backup-owner is required (a second named person)');
 if (v.owner && v.owner.toLowerCase() === v['backup-owner']?.toLowerCase()) problems.push('owner and backup owner must be different people');
+const products = parseProducts(v.product);
+if (products.some((p) => !PRODUCTS.includes(p))) problems.push(`--product must be one or both of: ${PRODUCTS.join(', ')}`);
 if (!SUPPORT_LEVELS.includes(v.support)) problems.push(`--support must be one of: ${SUPPORT_LEVELS.join(', ')}`);
 if (problems.length) {
   console.error(problems.map((p) => `  ${p}`).join('\n'));
@@ -44,7 +47,7 @@ if (problems.length) {
 const repo = `${ORG}/${v.name}`;
 const steps = [
   ['gh', ['repo', 'create', repo, '--private', '--template', `${ORG}/fde-template-${v.type}`, '--description', v.description, '--clone']],
-  ['node', ['.fde/init.mjs', '--name', v.name, '--description', v.description, '--jira', v.jira, '--owner', v.owner, '--backup-owner', v['backup-owner'], '--support', v.support], v.name],
+  ['node', ['.fde/init.mjs', '--name', v.name, '--description', v.description, '--jira', v.jira, '--owner', v.owner, '--backup-owner', v['backup-owner'], '--support', v.support, ...(products.length ? ['--product', products.join(', ')] : [])], v.name],
   ['git', ['add', '-A'], v.name],
   ['git', ['commit', '-m', `Initialize ${v.name} from fde-template-${v.type} (${v.jira})`], v.name],
   ['git', ['push', '-u', 'origin', 'HEAD'], v.name],

@@ -26,7 +26,7 @@ node scripts/new-project.mjs --type integration --name eyes-qtest-integration \
   --owner "First Last" --backup-owner "First Last" --run
 ```
 
-That creates the private repo in the Applitools org, fills in `fde.yaml`, and pushes the first commit. Leave off `--run` to see the commands without running them.
+That creates the private repo in the Applitools org, fills in `fde.yaml`, and pushes the first commit. Leave off `--run` to see the commands without running them. Add `--product eyes`, `--product autonomous` or `--product "eyes, autonomous"` to say which Applitools products it works with; the Marketplace filters by it.
 
 ## 3. Build
 

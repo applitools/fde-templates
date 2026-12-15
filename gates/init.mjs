@@ -6,13 +6,13 @@
 //
 // Usage: node .fde/init.mjs [--name x] [--description "..."] [--jira FDE-123]
 //                           [--owner "First Last"] [--backup-owner "First Last"]
-//                           [--support best-effort]
+//                           [--support best-effort] [--product "eyes, autonomous"]
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { basename, join } from 'node:path';
-import { parseFlatYaml, isPlaceholder, SUPPORT_LEVELS, TYPES } from './gates.mjs';
+import { parseFlatYaml, parseProducts, isPlaceholder, PRODUCTS, SUPPORT_LEVELS, TYPES } from './gates.mjs';
 
 const root = process.cwd();
 const { values } = parseArgs({
@@ -23,6 +23,7 @@ const { values } = parseArgs({
     owner: { type: 'string' },
     'backup-owner': { type: 'string' },
     support: { type: 'string' },
+    product: { type: 'string' },
   },
 });
 
@@ -79,6 +80,36 @@ for (const q of questions) {
   }
   answers[q.key] = v.trim();
 }
+
+// Optional: the Applitools products it works with. Blank leaves the field out of fde.yaml.
+const productProblem = (list) => {
+  const bad = list.filter((p) => !PRODUCTS.includes(p));
+  if (bad.length) return `"${bad.join(', ')}" is not a product. Use one or both of: ${PRODUCTS.join(', ')}`;
+  if (new Set(list).size !== list.length) return 'Name each product once';
+  return null;
+};
+let products;
+if (values.product !== undefined) {
+  products = parseProducts(values.product);
+  const res = productProblem(products);
+  if (res) {
+    console.error(`--product: ${res}`);
+    process.exit(1);
+  }
+} else if (!isPlaceholder(existing.product)) {
+  products = parseProducts(existing.product);
+} else {
+  products = [];
+  while (rl) {
+    const typed = parseProducts(await rl.question(`Products it works with (${PRODUCTS.join(', ')}, or both separated by a comma; blank for none): `));
+    const res = productProblem(typed);
+    if (!res) {
+      products = typed;
+      break;
+    }
+    console.log(`  ${res}`);
+  }
+}
 rl?.close();
 
 if (answers.owner.toLowerCase() === answers.backup_owner.toLowerCase()) {
@@ -104,6 +135,7 @@ writeFileSync(
     '# Proposed by the builder. Chris confirms or changes it at FDE approval.',
     `support: ${answers.support}`,
     `install: ${q(install)}`,
+    ...(products.length ? ['# Optional. The Applitools products it works with.', `product: ${products.join(', ')}`] : []),
     '',
   ].join('\n'),
 );
