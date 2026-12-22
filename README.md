@@ -47,6 +47,8 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 | Lint (Chrome extensions) | `npm run lint` fails, including unsafe `innerHTML` |
 | Action (GitHub Actions) | The file `action.yml` runs is not committed, or the committed `dist/` isn't the build of the source |
 
+A run lists everything that is wrong, not just the first problem: a check that fails doesn't stop the others. The full list, with how to fix each one and the output of any command that failed, is on the run's summary page (**Details** on the check, then **Summary**). Only `npm ci` failing stops the checks that need the dependencies.
+
 Each repo also gets a pull request checklist and a `CLAUDE.md` so AI coding tools follow the same rules. The standards in short form: [gates/STANDARDS.md](gates/STANDARDS.md).
 
 ## Existing repos

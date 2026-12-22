@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { parseFlatYaml, parseProducts, isPlaceholder, isBroadHostPattern, runGates, scanTextForRemoteCode, scanTextForSecrets, validateMeta } from './gates.mjs';
+import { annotations, summaryMarkdown, parseFlatYaml, parseProducts, isPlaceholder, isBroadHostPattern, runGates, scanTextForRemoteCode, scanTextForSecrets, validateMeta } from './gates.mjs';
 
 function repo(files) {
   const root = mkdtempSync(join(tmpdir(), 'fde-gates-'));
@@ -363,4 +363,51 @@ test('the extension manifest can be in any folder', () => {
   assert.deepEqual(failures(at('extension/manifest.json', EXT_MANIFEST, { 'manifest.json': '{"name":"web app"}' })), []);
   assert.match(msgsOf(at('e2e/fixtures/manifest.json')), /no extension manifest\.json/);
   assert.match(msgsOf(at('extension/manifest.json', EXT_MANIFEST, { 'extension/manifest.json': '{ nope' })), /extension\/manifest\.json is not valid JSON/);
+});
+
+// ---------------------------------------------------------------- everything is listed
+
+test('one problem never hides another', () => {
+  // A package.json that isn't JSON used to crash the script before it listed anything.
+  const broken = msgsOf(ext({ 'package.json': '{ nope', 'README.md': '# x\n', '.github/dependabot.yml': null }, { manifest_version: 2 }));
+  for (const re of [/package\.json is not valid JSON/, /manifest_version is 2/, /no "## Install"/, /no "## Permissions"/, /dependabot\.yml is missing/]) assert.match(broken, re);
+  // No manifest: the README is still checked.
+  assert.match(msgsOf(ext({ 'src/manifest.json': null, 'README.md': '# x\n' })), /no extension manifest\.json[\s\S]*no "## Permissions"/);
+  // No Permissions section: the fix names what to list.
+  const fix = failures(ext({ 'README.md': '# x\n' })).find((r) => /Permissions/.test(r.msg)).fix;
+  assert.match(fix, /storage, notifications, https:\/\/\*\.applitools\.com\/\*/);
+  assert.match(msgsOf(ext({ 'src/manifest.json': 'null' })), /src\/manifest\.json is not a JSON object/);
+});
+
+test('without a valid fde.yaml, the kind still says which checks apply', () => {
+  const noYaml = ext({ 'fde.yaml': null }, { manifest_version: 2 });
+  assert.match(msgsOf(noYaml, { kind: 'chrome-extension' }), /fde\.yaml is missing[\s\S]*manifest_version is 2/);
+  assert.match(msgsOf(repo({ ...GOOD, 'fde.yaml': GOOD_YAML.replace('type: integration', 'type: skil') }), { kind: 'skill' }), /type "skil" is not valid[\s\S]*no skills\//);
+});
+
+test('several skills: each one is still checked', () => {
+  const root = repo({
+    ...GOOD,
+    'fde.yaml': GOOD_YAML.replace('type: integration', 'type: skill'),
+    'skills/a/SKILL.md': 'TODO: write this',
+    'skills/b/SKILL.md': '---\nname: c\ndescription: short\n---\n',
+  });
+  const msgs = msgsOf(root);
+  for (const re of [/2 skills in one repo/, /a\/SKILL\.md has no frontmatter/, /a\/SKILL\.md still contains TODO/, /name "c" does not match/, /b\/SKILL\.md needs a real description/]) assert.match(msgs, re);
+});
+
+test('annotations: one per gate, so GitHub never cuts the list; the summary has every problem', () => {
+  const secrets = Array.from({ length: 15 }, (_, i) => ({ gate: 'secrets', level: 'fail', msg: `f${i}.js:1 looks like a secret`, fix: '100% remove it' }));
+  const results = [...secrets, { gate: 'manifest', level: 'fail', msg: '"<all_urls>" is not explained', fix: 'Explain it' }, { gate: 'tests', level: 'warn', msg: 'no unit tests' }, { gate: 'readme', level: 'pass', msg: 'fine' }];
+  const lines = annotations(results);
+  assert.equal(lines.length, 3);
+  assert.ok(lines.every((l) => !l.includes('\n')));
+  assert.match(lines[0], /^::error title=FDE gate: secrets::- f0\.js.*100%25 remove it%0A- f1\.js.*f14\.js/);
+  assert.match(lines[2], /^::warning title=FDE gate: tests::no unit tests\./);
+  const md = summaryMarkdown(results);
+  assert.match(md, /\*\*16 to fix/);
+  assert.match(md, /15\. \*\*secrets\*\*: f14\.js/);
+  assert.match(md, /\\<all\\_urls\\>/, 'not swallowed as HTML');
+  assert.match(md, /\*\*1 warning\*\*/);
+  assert.doesNotMatch(md, /fine/);
 });
