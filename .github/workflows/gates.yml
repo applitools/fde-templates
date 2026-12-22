@@ -4,8 +4,11 @@
 # A run lists everything that is wrong, not just the first thing: a check that fails
 # doesn't stop the ones after it. The job still fails if any of them did.
 #
-# To change a gate for every repo: merge the change, then move the v1 tag
-# (see README, "Releasing a gate change").
+# On a pull request it checks the branch merged with the base branch as it is now. GitHub's own
+# merge commit is fixed when the run is created, so "Re-run jobs" would keep testing old code.
+#
+# To change a gate for every repo: merge the change to main. CI then moves the v1 tag, which is
+# what every repo runs (see README, "Releasing a gate change").
 name: FDE gates
 
 on:
@@ -35,19 +38,38 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || '' }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: actions/setup-node@v7
         id: node
         with:
           node-version: ${{ inputs.node-version }}
+      - name: Merge the latest base branch
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch -q origin "$HEAD_SHA"
+          git checkout -q --detach "$HEAD_SHA"
+          base="$(git rev-parse --short "origin/$BASE")"
+          if ! git -c user.name=fde-gates -c user.email=fde-gates@users.noreply.github.com merge -q --no-edit "origin/$BASE"; then
+            git merge --abort || true
+            echo "::error title=FDE gate: merge::This branch conflicts with $BASE. Merge $BASE into it and fix the conflicts. The other checks ran on the branch without $BASE."
+            exit 1
+          fi
+          echo "Checked ${HEAD_SHA:0:7} merged with $BASE at $base." | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Before anything is built, so a file these gates find is a file that was committed.
       - name: FDE gates
-        if: ${{ inputs.kind != 'chrome-extension' }}
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && inputs.kind != 'chrome-extension' }}
         uses: applitools/fde-templates@v1
         with:
           kind: ${{ inputs.kind }}
 
-      # From here on, "!cancelled()" makes a step run even though an earlier one failed.
+      # "!cancelled()" makes a step run even though an earlier one failed.
       # What needs the dependencies runs only if they installed.
       - name: Install dependencies
         id: install
@@ -142,8 +164,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || '' }}
           fetch-depth: 0
+      # So a .gitleaksignore line added on the base branch counts here too.
+      - name: Merge the latest base branch
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          git cat-file -e "$HEAD_SHA^{commit}" 2>/dev/null || git fetch -q origin "$HEAD_SHA"
+          git checkout -q --detach "$HEAD_SHA"
+          base="$(git rev-parse --short "origin/$BASE")"
+          if ! git -c user.name=fde-gates -c user.email=fde-gates@users.noreply.github.com merge -q --no-edit "origin/$BASE"; then
+            git merge --abort || true
+            echo "::error title=FDE gate: merge::This branch conflicts with $BASE. Merge $BASE into it and fix the conflicts. The other checks ran on the branch without $BASE."
+            exit 1
+          fi
       - name: gitleaks (full history)
+        if: ${{ !cancelled() }}
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
             detect --source /repo --redact --no-banner

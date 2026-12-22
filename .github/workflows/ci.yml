@@ -18,3 +18,26 @@ jobs:
           node-version: 22
       - name: Gate script tests
         run: npm test
+      # A workflow file that doesn't parse would stop the gates in every FDE repo.
+      - name: Workflow files are valid
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest -color -shellcheck=
+
+  # Every FDE repo runs the gates at v1. Moving it is what makes a merged change live.
+  move-v1:
+    name: Move v1
+    needs: test
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: move-v1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Point v1 at this commit
+        run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on. The run for its latest commit moves v1."
+            exit 0
+          fi
+          git push --force origin "$GITHUB_SHA:refs/tags/v1"
+          echo "v1 is now $GITHUB_SHA. Every FDE repo uses it on its next run." >> "$GITHUB_STEP_SUMMARY"
