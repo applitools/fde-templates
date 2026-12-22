@@ -10,7 +10,7 @@
 // Usage:  node .fde/gates.mjs [--template] [--root <dir>]
 // Exit code 1 if any gate fails.
 
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { appendFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -301,30 +301,27 @@ export function checkSkills(root, { type, template = false, files = listFiles(ro
   if (type !== 'skill') return [];
   const skillFiles = files.filter((f) => /^skills\/[^/]+\/SKILL\.md$/.test(f));
   if (!skillFiles.length) return [fail(gate, 'no skills/<skill-name>/SKILL.md found', 'Put the skill in its own folder under skills/')];
+  const results = [];
   if (skillFiles.length > 1) {
     const names = skillFiles.map((f) => f.split('/')[1]).join(', ');
-    return [fail(gate, `${skillFiles.length} skills in one repo (${names}); FDE ships one skill per repo`, 'Move each extra skill into its own repo, made from fde-template-skill')];
+    results.push(fail(gate, `${skillFiles.length} skills in one repo (${names}); FDE ships one skill per repo`, 'Move each extra skill into its own repo, made from fde-template-skill'));
   }
 
-  const results = [];
   for (const f of skillFiles) {
     const text = readFileSync(join(root, f), 'utf8');
     const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-    if (!fm) {
-      results.push(fail(gate, `${f} has no frontmatter`, 'Start the file with --- name: ... description: ... ---'));
-      continue;
-    }
-    const meta = parseFlatYaml(fm[1]);
+    const meta = fm ? parseFlatYaml(fm[1]) : null;
     const folder = f.split('/')[1];
-    if (!meta.name) results.push(fail(gate, `${f} frontmatter has no name`, 'Add name: <skill-name>'));
+    if (!meta) results.push(fail(gate, `${f} has no frontmatter`, 'Start the file with --- name: ... description: ... ---'));
+    else if (!meta.name) results.push(fail(gate, `${f} frontmatter has no name`, 'Add name: <skill-name>'));
     else if (meta.name !== folder) results.push(fail(gate, `${f} name "${meta.name}" does not match its folder "${folder}"`, 'Make them identical'));
     if (!template && folder === 'example-skill') {
       results.push(fail(gate, 'skills/example-skill is the template placeholder', 'Rename the folder and the name in SKILL.md to your skill name'));
     }
-    if (!meta.description || meta.description.length < 20 || (!template && /^TODO\b/i.test(meta.description))) {
+    if (meta && (!meta.description || meta.description.length < 20 || (!template && /^TODO\b/i.test(meta.description)))) {
       results.push(fail(gate, `${f} needs a real description`, 'Say what the skill does and when to use it'));
     }
-    if (!template && /\bTODO\b/.test(text.slice(fm[0].length))) {
+    if (!template && /\bTODO\b/.test(text.slice(fm?.[0].length ?? 0))) {
       results.push(fail(gate, `${f} still contains TODO`, 'Finish the skill instructions'));
     }
   }
@@ -417,36 +414,41 @@ const UNSAFE_CSP = /'unsafe-eval'|'unsafe-inline'|https?:|(^|\s)\*(\s|;|$)/i;
 export function checkManifest(root, { type, template = false } = {}) {
   if (type !== 'chrome-extension') return [];
   const gate = 'manifest';
-  const where = findManifest(root);
-  if (!where) return [fail(gate, 'no extension manifest.json in this repo', 'Commit the manifest.json with its manifest_version. It can be in any folder except test and build folders')];
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(join(root, where), 'utf8'));
-  } catch (e) {
-    return [fail(gate, `${where} is not valid JSON (${e.message})`, 'Fix the JSON syntax')];
-  }
-
   const results = [];
-  if (manifest.manifest_version !== 3) {
+  const readJson = (f) => {
+    try {
+      const json = JSON.parse(readFileSync(join(root, f), 'utf8'));
+      if (json && typeof json === 'object') return json;
+      results.push(fail(gate, `${f} is not a JSON object`, 'Fix the file'));
+    } catch (e) {
+      results.push(fail(gate, `${f} is not valid JSON (${e.message})`, 'Fix the JSON syntax'));
+    }
+    return null;
+  };
+  const where = findManifest(root);
+  if (!where) results.push(fail(gate, 'no extension manifest.json in this repo', 'Commit the manifest.json with its manifest_version. It can be in any folder except test and build folders'));
+  const manifest = where ? readJson(where) : null;
+  const pkg = existsSync(join(root, 'package.json')) ? readJson('package.json') : null;
+
+  if (manifest && manifest.manifest_version !== 3) {
     results.push(fail(gate, `manifest_version is ${manifest.manifest_version ?? 'missing'}, not 3`, 'Use Manifest V3. Chrome no longer runs V2 extensions'));
   }
-  const pkgFile = join(root, 'package.json');
-  const pkgVersion = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')).version : undefined;
+  const pkgVersion = pkg?.version;
   // A package.json without a version (an existing extension that never used one) has nothing to compare.
-  if (pkgVersion !== undefined && manifest.version !== pkgVersion) {
+  if (manifest && pkgVersion !== undefined && manifest.version !== pkgVersion) {
     results.push(fail(gate, `manifest version "${manifest.version}" does not match package.json version "${pkgVersion}"`, 'Set both to the same version'));
   }
-  const csp = manifest.content_security_policy;
+  const csp = manifest?.content_security_policy;
   for (const [key, value] of Object.entries(csp && typeof csp === 'object' ? csp : {})) {
     if (key === 'extension_pages' && typeof value === 'string' && UNSAFE_CSP.test(value)) {
       results.push(fail(gate, `content_security_policy.extension_pages loosens the default policy: ${value}`, "Remove 'unsafe-eval', 'unsafe-inline' and remote sources. Bundle the code instead"));
     }
   }
 
-  const access = manifestAccess(manifest);
+  const access = manifest ? manifestAccess(manifest) : [];
   const lines = permissionsSection(root);
   if (!lines) {
-    results.push(fail(gate, 'README has no "## Permissions" section', 'List every permission and host pattern in the manifest, each with a one-line reason'));
+    results.push(fail(gate, 'README has no "## Permissions" section', `List every permission and host pattern in the manifest, each with a one-line reason${access.length ? `: ${access.map((a) => a.value).join(', ')}` : ''}`));
   } else {
     if (!template && lines.some((l) => /\bTODO\b/.test(l))) {
       results.push(fail(gate, 'README "## Permissions" section still contains TODO', 'Give each permission a real reason'));
@@ -543,23 +545,72 @@ export function checkAction(root) {
  * `kind` is the gates workflow's kind: code, chrome-extension, skill, or basic (the lighter
  * gates for stacks the templates don't cover yet: nothing is built or run, tests only warn).
  */
+const KIND_TYPES = { skill: 'skill', 'chrome-extension': 'chrome-extension' };
+
 export function runGates(root, { template = false, repoName, kind, release = false } = {}) {
   const files = listFiles(root);
   const isTemplate = template || /^fde-template-/.test(repoName ?? '');
-  const { meta, results } = checkMetadata(root, { template: isTemplate, repoName });
+  // Every check runs whatever the others found. One that breaks on something odd in the repo is
+  // reported as a failure of that gate, so it can't hide the rest.
+  const run = (gate, check) => {
+    try {
+      return check();
+    } catch (e) {
+      return [fail(gate, `could not be checked: ${e.message}`, 'Fix that file. If it looks fine, tell the FDE team')];
+    }
+  };
+  let meta = {};
+  const metadata = run('fde.yaml', () => {
+    const checked = checkMetadata(root, { template: isTemplate, repoName });
+    meta = checked.meta;
+    return checked.results;
+  });
+  // Without a valid type in fde.yaml, the workflow's kind still says which checks apply.
+  const type = TYPES.includes(meta.type) ? meta.type : (KIND_TYPES[kind] ?? meta.type);
   return [
-    ...results,
+    ...metadata,
     ...(kind === 'basic' ? [pass('kind', 'lighter gates: this stack is not built or tested here yet')] : []),
-    ...checkReadme(root, { template: isTemplate, release }),
-    ...checkDependabot(root),
-    ...checkSecrets(root, files),
-    ...checkTests(root, { type: meta.type, kind, files }),
-    ...checkAction(root),
-    ...checkSkills(root, { type: meta.type, template: isTemplate, files }),
-    ...checkManifest(root, { type: meta.type, template: isTemplate }),
-    ...checkRemoteCode(root, { type: meta.type, files }),
-    ...checkOneDeliverable(root, { files }),
+    ...run('readme', () => checkReadme(root, { template: isTemplate, release })),
+    ...run('dependabot', () => checkDependabot(root)),
+    ...run('secrets', () => checkSecrets(root, files)),
+    ...run('tests', () => checkTests(root, { type, kind, files })),
+    ...run('action', () => checkAction(root)),
+    ...run('skill', () => checkSkills(root, { type, template: isTemplate, files })),
+    ...run('manifest', () => checkManifest(root, { type, template: isTemplate })),
+    ...run('remote-code', () => checkRemoteCode(root, { type, files })),
+    ...run('one-repo', () => checkOneDeliverable(root, { files })),
   ];
+}
+
+/**
+ * GitHub shows at most 10 error annotations per step, so there is one per gate, listing everything
+ * that gate found.
+ */
+export function annotations(results) {
+  const escape = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const out = [];
+  for (const [level, command] of [['fail', 'error'], ['warn', 'warning']]) {
+    const found = results.filter((r) => r.level === level);
+    for (const gate of new Set(found.map((r) => r.gate))) {
+      const lines = found.filter((r) => r.gate === gate).map((r) => `${r.msg}. ${r.fix ?? ''}`.trim());
+      out.push(`::${command} title=FDE gate: ${gate}::${escape(lines.length > 1 ? lines.map((l) => `- ${l}`).join('\n') : lines[0])}`);
+    }
+  }
+  return out;
+}
+
+/** Everything to fix, as Markdown for the run's summary page. */
+export function summaryMarkdown(results) {
+  const text = (s) => s.replace(/\s+/g, ' ').replace(/[\\`*_<>[\]|~]/g, '\\$&');
+  const list = (level) =>
+    results
+      .filter((r) => r.level === level)
+      .map((r, i) => `${i + 1}. **${text(r.gate)}**: ${text(r.msg)}${r.fix ? `<br>Fix: ${text(r.fix)}` : ''}`);
+  const failed = list('fail');
+  const warned = list('warn');
+  const out = ['## FDE gates', '', failed.length ? `**${failed.length} to fix before this can merge**` : 'Nothing to fix in the repo checks.', '', ...failed];
+  if (warned.length) out.push('', `**${warned.length} warning${warned.length === 1 ? '' : 's'}** (doesn't block the merge)`, '', ...warned);
+  return out.join('\n') + '\n';
 }
 
 function main() {
@@ -578,9 +629,9 @@ function main() {
   for (const r of results) {
     console.log(`${label[r.level]}  ${r.gate.padEnd(10)}  ${r.msg}`);
     if (r.fix && r.level !== 'pass') console.log(`      fix: ${r.fix}`);
-    if (inCI && r.level === 'fail') console.log(`::error title=FDE gate: ${r.gate}::${r.msg}. ${r.fix ?? ''}`);
-    if (inCI && r.level === 'warn') console.log(`::warning title=FDE gate: ${r.gate}::${r.msg}. ${r.fix ?? ''}`);
   }
+  if (inCI) for (const line of annotations(results)) console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryMarkdown(results));
   const failed = results.filter((r) => r.level === 'fail').length;
   const warned = results.filter((r) => r.level === 'warn').length;
   console.log(`\n${failed ? 'BLOCKED' : 'OK'}: ${failed} failed, ${warned} warning(s)`);
