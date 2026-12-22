@@ -38,7 +38,7 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 |---|---|
 | `fde.yaml` | A field is missing, a placeholder, or not an allowed value |
 | README | There is no `## Install` section, or it is empty. A TODO in it is a warning while you work, and blocks the release: the publisher runs the gates with `release: true` |
-| Secrets | A key, token or `.env` file is in the repo (current files and full git history) |
+| Secrets | A key, token or `.env` file is in the repo (current files and the pull request's commits). The full git history is scanned when a repo is brought in, and before every release |
 | Tests | There are no test files, or `npm test` fails. Skills get a warning for missing eval cases instead. Chrome extensions must have the browser smoke test in `e2e/`, and get a warning for missing unit tests |
 | Dependabot | `.github/dependabot.yml` is missing |
 | Typecheck and build | The code does not compile |
@@ -62,7 +62,7 @@ Two allowances for existing repos:
 - **Name:** `fde.yaml` may use the repo's exact name, capitals included (`ImageTester`), instead of lowercase with hyphens.
 - **Extension layout:** a Chrome extension may keep `manifest.json` in any folder except test and build folders, not only at `src/manifest.json`.
 
-**Lighter gates (`kind: basic`)** are for stacks the templates don't cover yet: Java, C#, Python, mobile. They check `fde.yaml`, the README, Dependabot and secrets (current files and full history), but build and run nothing, and missing tests are only a warning. They move to full gates when their stack gets a template.
+**Lighter gates (`kind: basic`)** are for stacks the templates don't cover yet: Java, C#, Python, mobile. They check `fde.yaml`, the README, Dependabot and secrets, but build and run nothing, and missing tests are only a warning. They move to full gates when their stack gets a template.
 
 ## Maintaining the templates
 
