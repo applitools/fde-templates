@@ -1,0 +1,11 @@
+name: Selftest
+on:
+  pull_request:
+    branches: [tmp-rerun-base]
+permissions:
+  contents: read
+jobs:
+  fde:
+    uses: ./.github/workflows/gates.yml
+    with:
+      kind: basic

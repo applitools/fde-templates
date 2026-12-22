@@ -5,6 +5,6 @@ type: internal-app
 # Internal tools do not need an FDE ticket (decided 2026-11-14).
 jira: none
 owner: "Chris Allulis"
-backup_owner: TODO
+backup_owner: "Test Person"
 support: maintained
 install: See README.md, "Start a project".
