@@ -240,7 +240,7 @@ test('extensions need the e2e smoke test; unit tests are a warning', () => {
 });
 
 test('manifest must exist, parse, be V3 and match the package version', () => {
-  assert.match(msgsOf(ext({ 'src/manifest.json': null })), /src\/manifest\.json is missing/);
+  assert.match(msgsOf(ext({ 'src/manifest.json': null })), /no extension manifest\.json/);
   const bad = repo({ ...EXT, 'src/manifest.json': '{ nope' });
   assert.match(msgsOf(bad), /not valid JSON/);
   assert.match(msgsOf(ext({}, { manifest_version: 2 })), /manifest_version is 2, not 3/);
@@ -344,5 +344,23 @@ test('an existing extension may keep manifest.json at the top of the repo', () =
   assert.match(msgsOf(repo({ ...top, 'content.js': 'eval(code)' })), /content\.js:1 runs code that is not in the package/);
   assert.deepEqual(failures(repo({ ...top, 'e2e/helper.js': 'eval(1)' })), [], 'tests are not shipped');
   const other = { ...top, 'manifest.json': JSON.stringify({ name: 'not an extension manifest' }) };
-  assert.match(msgsOf(repo(other)), /src\/manifest\.json is missing/, 'a manifest.json without manifest_version is not the extension manifest');
+  assert.match(msgsOf(repo(other)), /no extension manifest\.json/, 'a manifest.json without manifest_version is not the extension manifest');
+});
+
+test('the extension manifest can be in any folder', () => {
+  const at = (path, manifest = EXT_MANIFEST, more = {}) => {
+    const files = { ...EXT, [path]: JSON.stringify(manifest), ...more };
+    delete files['src/manifest.json'];
+    return repo(files);
+  };
+  for (const path of ['public/manifest.json', 'extension/manifest.json', 'packages/ext/app/manifest.json']) {
+    assert.deepEqual(failures(at(path)), [], path);
+    assert.match(msgsOf(at(path, { ...EXT_MANIFEST, manifest_version: 2 })), /manifest_version is 2, not 3/, `${path} still gets the other checks`);
+  }
+  assert.match(msgsOf(at('public/manifest.json', EXT_MANIFEST, { 'src/content.ts': 'eval(code)' })), /src\/content\.ts:1 runs code/);
+  assert.match(msgsOf(at('extension/manifest.json', EXT_MANIFEST, { 'extension/a.js': 'eval(code)' })), /extension\/a\.js:1 runs code/);
+  // A web app manifest higher up is skipped, and a test fixture is not the extension's manifest.
+  assert.deepEqual(failures(at('extension/manifest.json', EXT_MANIFEST, { 'manifest.json': '{"name":"web app"}' })), []);
+  assert.match(msgsOf(at('e2e/fixtures/manifest.json')), /no extension manifest\.json/);
+  assert.match(msgsOf(at('extension/manifest.json', EXT_MANIFEST, { 'extension/manifest.json': '{ nope' })), /extension\/manifest\.json is not valid JSON/);
 });

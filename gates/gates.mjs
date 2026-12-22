@@ -348,20 +348,26 @@ export function checkOneDeliverable(root, { files = listFiles(root) } = {}) {
 export const MANIFEST_PATH = 'src/manifest.json';
 
 /**
- * Where the extension's manifest is: src/manifest.json (the template's layout) or, for an
- * existing extension brought into FDE, manifest.json at the top of the repo. Null when neither.
+ * Where the extension's manifest is. It can be anywhere in the repo: src/manifest.json (the
+ * template's layout) is used when it exists, otherwise the manifest.json closest to the top that
+ * has a manifest_version. Test and build folders don't count. Null when there is none.
  */
-export function findManifest(root) {
+export function findManifest(root, { files = listFiles(root) } = {}) {
   if (existsSync(join(root, MANIFEST_PATH))) return MANIFEST_PATH;
-  const top = join(root, 'manifest.json');
-  if (existsSync(top)) {
+  const depth = (f) => f.split('/').length;
+  const ignored = (dir) => SKIP_DIRS.has(dir) || /^(e2e|tests?|__tests__|fixtures)$/.test(dir);
+  const found = files
+    .filter((f) => /(^|\/)manifest\.json$/.test(f) && !f.split('/').some(ignored))
+    .sort((a, b) => depth(a) - depth(b) || a.localeCompare(b));
+  let broken = null;
+  for (const f of found) {
     try {
-      if ('manifest_version' in JSON.parse(readFileSync(top, 'utf8'))) return 'manifest.json';
+      if (JSON.parse(readFileSync(join(root, f), 'utf8'))?.manifest_version !== undefined) return f;
     } catch {
-      return 'manifest.json'; // let checkManifest report the bad JSON
+      broken ??= f;
     }
   }
-  return null;
+  return broken; // let checkManifest report the bad JSON
 }
 
 /** Host access that covers every site: <all_urls>, or a pattern whose host is just "*". */
@@ -412,7 +418,7 @@ export function checkManifest(root, { type, template = false } = {}) {
   if (type !== 'chrome-extension') return [];
   const gate = 'manifest';
   const where = findManifest(root);
-  if (!where) return [fail(gate, `${MANIFEST_PATH} is missing`, 'Keep the manifest at src/manifest.json, as in the template (or manifest.json at the top of an existing extension)')];
+  if (!where) return [fail(gate, 'no extension manifest.json in this repo', 'Commit the manifest.json with its manifest_version. It can be in any folder except test and build folders')];
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(join(root, where), 'utf8'));
@@ -485,8 +491,8 @@ const CODE_EXT = /\.(?:[cm]?[jt]sx?|html?)$/i;
 export function checkRemoteCode(root, { type, files = listFiles(root) } = {}) {
   if (type !== 'chrome-extension') return [];
   const gate = 'remote-code';
-  // An extension laid out without src/ (manifest at the top) keeps its code anywhere in the repo.
-  const inCode = findManifest(root) === 'manifest.json' ? (f) => !/^(e2e|tests?|node_modules|dist)\//.test(f) : (f) => f.startsWith('src/');
+  // Only the template's layout keeps all its code in src/. Otherwise it can be anywhere in the repo.
+  const inCode = findManifest(root, { files }) === MANIFEST_PATH ? (f) => f.startsWith('src/') : (f) => !/^(e2e|tests?|node_modules|dist)\//.test(f);
   const targets = files.filter((f) => inCode(f) && CODE_EXT.test(f) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f));
   const dist = join(root, 'dist');
   const built = existsSync(dist);
