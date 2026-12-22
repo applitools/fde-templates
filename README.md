@@ -56,7 +56,7 @@ A repo that was built before FDE had standards is brought up to them with the **
 Two allowances for existing repos:
 
 - **Name:** `fde.yaml` may use the repo's exact name, capitals included (`ImageTester`), instead of lowercase with hyphens.
-- **Extension layout:** a Chrome extension may keep `manifest.json` at the top of the repo instead of `src/manifest.json`.
+- **Extension layout:** a Chrome extension may keep `manifest.json` in any folder except test and build folders, not only at `src/manifest.json`.
 
 **Lighter gates (`kind: basic`)** are for stacks the templates don't cover yet: Java, C#, Python, mobile. They check `fde.yaml`, the README, Dependabot and secrets (current files and full history), but build and run nothing, and missing tests are only a warning. They move to full gates when their stack gets a template.
 
