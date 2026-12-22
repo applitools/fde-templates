@@ -47,6 +47,8 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 | Lint (Chrome extensions) | `npm run lint` fails, including unsafe `innerHTML` |
 | Action (GitHub Actions) | The file `action.yml` runs is not committed, or the committed `dist/` isn't the build of the source |
 
+On a pull request the gates check the branch merged with the latest `main`, also when you press **Re-run jobs**. So after a fix on `main`, re-running is enough.
+
 A run lists everything that is wrong, not just the first problem: a check that fails doesn't stop the others. The full list, with how to fix each one and the output of any command that failed, is on the run's summary page (**Details** on the check, then **Summary**). Only `npm ci` failing stops the checks that need the dependencies.
 
 Each repo also gets a pull request checklist and a `CLAUDE.md` so AI coding tools follow the same rules. The standards in short form: [gates/STANDARDS.md](gates/STANDARDS.md).
@@ -78,10 +80,12 @@ npm test                      # test the gate script
 
 ### Releasing a gate change
 
-Merge the change to `main`, then move the `v1` tag. Every FDE repo uses the new gates on its next run.
+Merge the change to `main`. When CI passes there, it moves the `v1` tag, and every FDE repo uses the new gates on its next run. So merging is releasing: review a gate change with that in mind.
+
+To undo one, revert it on `main`. If that can't wait, move the tag back by hand (the next merge moves it forward again):
 
 ```
-git tag -f v1 && git push -f origin v1
+git push -f origin <good commit>:refs/tags/v1
 ```
 
 A change that would start failing repos that pass today should be announced first. If it needs a migration, release it as `v2` and move repos over one at a time.
