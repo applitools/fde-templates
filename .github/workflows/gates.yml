@@ -182,8 +182,32 @@ jobs:
             echo "::error title=FDE gate: merge::This branch conflicts with $BASE. Merge $BASE into it and fix the conflicts. The other checks ran on the branch without $BASE."
             exit 1
           fi
-      - name: gitleaks (full history)
+      # Only the new commits, so a big repo doesn't wait for its whole history on every pull request.
+      # The whole history is scanned when a repo is brought in (its base branch has no fde.yaml yet, or
+      # it's the FDE App's standards pull request), and by fde-publisher before every release.
+      - name: gitleaks
         if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
+          from=""
+          if [ "$EVENT" = pull_request ]; then
+            if [ "$HEAD_BRANCH" != fde/standards ] && git cat-file -e "origin/$BASE:fde.yaml" 2>/dev/null; then
+              from="$(git rev-parse "origin/$BASE")"
+            fi
+          elif [ "$EVENT" = push ] && git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
+            from="$BEFORE"
+          fi
+          if [ -n "$from" ]; then
+            echo "Scanning the $(git rev-list --count "$from..HEAD") new commit(s) since ${from:0:7}."
+            set -- "--log-opts=$from..HEAD"
+          else
+            echo "Scanning the whole history."
+            set --
+          fi
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
-            detect --source /repo --redact --no-banner
+            detect --source /repo --redact --no-banner "$@"
