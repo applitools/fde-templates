@@ -15,12 +15,13 @@ import { execFileSync } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const FIELDS = ['name', 'description', 'type', 'jira', 'owner', 'backup_owner', 'support', 'install'];
+export const FIELDS = ['name', 'description', 'type', 'jira', 'owner', 'backup_owner', 'install'];
 export const TYPES = ['integration', 'companion-app', 'skill', 'internal-app', 'chrome-extension'];
-export const SUPPORT_LEVELS = ['as-is', 'best-effort', 'maintained', 'graduated'];
 /** Fields a repo may leave out. `product` says which Applitools products a deliverable works with. */
 export const OPTIONAL_FIELDS = ['product'];
 export const PRODUCTS = ['eyes', 'autonomous'];
+/** Fields FDE no longer uses. Repos that still have one keep passing, whatever it says. */
+export const RETIRED_FIELDS = ['support'];
 
 /** `product: eyes, autonomous` as a list. A deliverable can be for one product or both. */
 export function parseProducts(value) {
@@ -104,7 +105,7 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
     }
   }
   for (const key of Object.keys(meta)) {
-    if (!FIELDS.includes(key) && !OPTIONAL_FIELDS.includes(key)) {
+    if (!FIELDS.includes(key) && !OPTIONAL_FIELDS.includes(key) && !RETIRED_FIELDS.includes(key)) {
       results.push(fail(gate, `"${key}" is not an fde.yaml field`, `Allowed fields: ${[...FIELDS, ...OPTIONAL_FIELDS].join(', ')}`));
     }
   }
@@ -118,9 +119,6 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
 
   if (meta.type && !TYPES.includes(meta.type)) {
     results.push(fail(gate, `type "${meta.type}" is not valid`, `Use one of: ${TYPES.join(', ')}`));
-  }
-  if (meta.support && !isPlaceholder(meta.support) && !SUPPORT_LEVELS.includes(meta.support)) {
-    results.push(fail(gate, `support "${meta.support}" is not valid`, `Use one of: ${SUPPORT_LEVELS.join(', ')}`));
   }
   if (!template) {
     // New repos are lowercase with hyphens. An existing repo brought into FDE keeps its name
@@ -141,13 +139,13 @@ export function validateMeta(meta, { template = false, repoName } = {}) {
     }
   }
 
-  if (!results.length) results.push(pass(gate, template ? 'valid (template mode: placeholders allowed)' : 'all 8 fields valid'));
+  if (!results.length) results.push(pass(gate, template ? 'valid (template mode: placeholders allowed)' : `all ${FIELDS.length} fields valid`));
   return results;
 }
 
 export function checkMetadata(root, { template = false, repoName } = {}) {
   const file = join(root, 'fde.yaml');
-  if (!existsSync(file)) return { meta: {}, results: [fail('fde.yaml', 'fde.yaml is missing', 'Add an fde.yaml with the eight fields (see gates/STANDARDS.md), or bring the repo in with the Bring a repo up to standards form')] };
+  if (!existsSync(file)) return { meta: {}, results: [fail('fde.yaml', 'fde.yaml is missing', 'Add an fde.yaml with the seven fields (see gates/STANDARDS.md), or bring the repo in with the Bring a repo up to standards form')] };
   const meta = parseFlatYaml(readFileSync(file, 'utf8'));
   return { meta, results: validateMeta(meta, { template, repoName }) };
 }
