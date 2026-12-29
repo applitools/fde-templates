@@ -193,6 +193,7 @@ jobs:
           BASE: ${{ github.base_ref }}
           HEAD_BRANCH: ${{ github.head_ref }}
           BEFORE: ${{ github.event.before }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
           from=""
           if [ "$EVENT" = pull_request ]; then
@@ -209,5 +210,36 @@ jobs:
             echo "Scanning the whole history."
             set --
           fi
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
-            detect --source /repo --redact --no-banner "$@"
+          out="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$out"
+          chmod 777 "$out" # the container doesn't run as the runner's user
+          status=0
+          docker run --rm -v "$PWD:/repo" -v "$out:/out" ghcr.io/gitleaks/gitleaks:latest \
+            detect --source /repo --redact --no-banner --report-format json --report-path /out/report.json "$@" || status=$?
+          [ "$status" != 0 ] || exit 0
+
+          # Say where each one is, never what it is: gitleaks redacts the values, and only these fields are used.
+          # Anyone can read a public repo's runs, so there it's only the count.
+          sudo chown -R "$(id -u)" "$out"
+          count="$(jq length "$out/report.json" 2>/dev/null || true)"
+          if [ "${count:-0}" = 0 ]; then
+            echo "::error title=FDE gate: secret-scan::The scan itself failed. Its output is above."
+            exit "$status"
+          fi
+          if [ "$PRIVATE" = true ]; then
+            jq -r '.[] | "- \(.File):\(.StartLine)  commit \(.Commit[0:7])  \(.RuleID)\n  fingerprint: \(.Fingerprint)"' "$out/report.json" > "$out/list.txt"
+            cat "$out/list.txt"
+            {
+              echo "## Secret scan: $count possible secret(s)"
+              echo
+              echo "For each one: if it's real, revoke it. Then, or if it isn't a secret, add its fingerprint as a line in \`.gitleaksignore\`."
+              echo
+              echo '~~~~~~text'
+              head -n 1000 "$out/list.txt"
+              echo '~~~~~~'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=FDE gate: secret-scan::$count possible secret(s). The run's summary page lists the file, line and commit of each."
+          else
+            echo "::error title=FDE gate: secret-scan::$count possible secret(s). This repo is public, so where they are isn't shown here. To see them, run this in a full clone: gitleaks detect --redact --verbose"
+          fi
+          exit "$status"

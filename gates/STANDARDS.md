@@ -4,7 +4,7 @@ Every FDE repo is held to these. CI enforces the first eight on every pull reque
 
 | # | Rule | Enforced by |
 |---|------|-------------|
-| 1 | `fde.yaml` at the repo root, all eight fields filled in | `gates` check |
+| 1 | `fde.yaml` at the repo root, all seven fields filled in | `gates` check |
 | 2 | README has an `## Install` section a customer can follow | `gates` check |
 | 3 | No secrets in the repo, ever | `gates` check and `secret-scan` |
 | 4 | Tests exist and pass (skills: eval cases, warning only; Chrome extensions: the browser smoke test in `e2e/` is required, unit tests are a warning only) | `gates` check and `npm test` |

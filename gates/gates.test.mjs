@@ -20,7 +20,6 @@ type: integration
 jira: FDE-123
 owner: "Ada Lovelace"
 backup_owner: "Grace Hopper"
-support: best-effort
 install: See README.md, "Install".
 `;
 const GOOD = {
@@ -59,11 +58,17 @@ test('placeholder fields fail in a project, pass in a template', () => {
 
 test('bad enum values, bad jira key, same owner, name mismatch', () => {
   const bad = GOOD_YAML.replace('type: integration', 'type: cli')
-    .replace('best-effort', 'gold')
     .replace('FDE-123', 'SUP-9')
     .replace('Grace Hopper', 'ada lovelace');
   const msgs = failures(repo({ ...GOOD, 'fde.yaml': bad }), { repoName: 'other' }).map((r) => r.msg).join('\n');
-  for (const re of [/type "cli"/, /support "gold"/, /jira "SUP-9"/, /same person/, /does not match the repo name/]) assert.match(msgs, re);
+  for (const re of [/type "cli"/, /jira "SUP-9"/, /same person/, /does not match the repo name/]) assert.match(msgs, re);
+});
+
+test('a support line, which FDE no longer uses, never fails a repo', () => {
+  for (const v of ['best-effort', 'as-is', 'gold', 'TODO', '']) {
+    assert.deepEqual(failures(repo({ ...GOOD, 'fde.yaml': `${GOOD_YAML}support: ${v}\n` })), [], v);
+  }
+  assert.match(failures(repo({ ...GOOD, 'fde.yaml': `${GOOD_YAML}colour: red\n` }))[0].msg, /"colour" is not an fde\.yaml field/);
 });
 
 test('README needs an Install section; a TODO in it warns while working and fails a release', () => {

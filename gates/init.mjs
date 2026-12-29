@@ -6,13 +6,13 @@
 //
 // Usage: node .fde/init.mjs [--name x] [--description "..."] [--jira FDE-123]
 //                           [--owner "First Last"] [--backup-owner "First Last"]
-//                           [--support best-effort] [--product "eyes, autonomous"]
+//                           [--product "eyes, autonomous"]
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { basename, join } from 'node:path';
-import { parseFlatYaml, parseProducts, isPlaceholder, PRODUCTS, SUPPORT_LEVELS, TYPES } from './gates.mjs';
+import { parseFlatYaml, parseProducts, isPlaceholder, PRODUCTS, TYPES } from './gates.mjs';
 
 const root = process.cwd();
 const { values } = parseArgs({
@@ -22,7 +22,7 @@ const { values } = parseArgs({
     jira: { type: 'string' },
     owner: { type: 'string' },
     'backup-owner': { type: 'string' },
-    support: { type: 'string' },
+    support: { type: 'string' }, // no longer used; accepted so older callers don't fail
     product: { type: 'string' },
   },
 });
@@ -44,12 +44,6 @@ const questions = [
   { key: 'jira', ask: 'FDE Jira ticket (FDE-123; internal apps may enter none)', ok: (v) => /^FDE-\d+$/.test(v) || (existing.type === 'internal-app' && v === 'none') || 'Must look like FDE-123 (internal apps may use: none)' },
   { key: 'owner', ask: 'Owner (a named person)', ok: (v) => v.length >= 3 || 'Name a person' },
   { key: 'backup_owner', flag: 'backup-owner', ask: 'Backup owner (a second named person)', ok: (v) => v.length >= 3 || 'Name a person' },
-  {
-    key: 'support',
-    ask: `Proposed support level (${SUPPORT_LEVELS.join(' | ')})`,
-    def: 'best-effort',
-    ok: (v) => SUPPORT_LEVELS.includes(v) || `Use one of: ${SUPPORT_LEVELS.join(', ')}`,
-  },
 ];
 
 const answers = {};
@@ -124,7 +118,7 @@ const q = (s) => (/^[A-Za-z0-9(][^#]*$/.test(s) && !/:\s|:$|\s$/.test(s) ? s : J
 writeFileSync(
   join(root, 'fde.yaml'),
   [
-    '# FDE repo metadata. All eight fields are required. The dashboard and catalog read this file.',
+    '# FDE repo metadata. All seven fields are required. The dashboard and catalog read this file.',
     '# Reference: https://claude.ai/artifact/BG5T3LmcFezVTWjMV5fa6A',
     `name: ${answers.name}`,
     `description: ${q(answers.description)}`,
@@ -132,8 +126,6 @@ writeFileSync(
     `jira: ${answers.jira}`,
     `owner: ${q(answers.owner)}`,
     `backup_owner: ${q(answers.backup_owner)}`,
-    '# Proposed by the builder. Chris confirms or changes it at FDE approval.',
-    `support: ${answers.support}`,
     `install: ${q(install)}`,
     ...(products.length ? ['# Optional. The Applitools products it works with.', `product: ${products.join(', ')}`] : []),
     '',
@@ -159,8 +151,7 @@ if (existsSync(readmePath)) {
     .replaceAll('{{description}}', answers.description)
     .replaceAll('{{jira}}', answers.jira)
     .replaceAll('{{owner}}', answers.owner)
-    .replaceAll('{{backup_owner}}', answers.backup_owner)
-    .replaceAll('{{support}}', answers.support);
+    .replaceAll('{{backup_owner}}', answers.backup_owner);
   writeFileSync(readmePath, readme);
 }
 

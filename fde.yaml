@@ -6,5 +6,4 @@ type: internal-app
 jira: none
 owner: "Chris Allulis"
 backup_owner: TODO
-support: maintained
 install: See README.md, "Start a project".
