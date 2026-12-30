@@ -237,11 +237,10 @@ test('a complete Chrome extension passes', () => {
   assert.deepEqual(failures(ext()), []);
 });
 
-test('extensions need the e2e smoke test; unit tests are a warning', () => {
-  assert.match(msgsOf(ext({ 'e2e/smoke.spec.ts': null })), /no browser smoke test in e2e\//);
-  const res = runGates(ext({ 'src/lib/match.test.ts': null }));
-  assert.deepEqual(res.filter((r) => r.level === 'fail'), []);
-  assert.match(res.find((r) => r.level === 'warn').msg, /no unit tests/);
+test('extensions need at least one test, unit or browser', () => {
+  assert.deepEqual(failures(ext({ 'e2e/smoke.spec.ts': null })), []);
+  assert.deepEqual(failures(ext({ 'src/lib/match.test.ts': null })), []);
+  assert.match(msgsOf(ext({ 'e2e/smoke.spec.ts': null, 'src/lib/match.test.ts': null })), /no test files found/);
 });
 
 test('manifest must exist, parse, be V3 and match the package version', () => {

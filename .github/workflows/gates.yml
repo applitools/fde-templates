@@ -110,7 +110,11 @@ jobs:
         # If this hangs, give up, so the other results still get listed.
         timeout-minutes: 5
         if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.kind == 'chrome-extension' }}
-        run: npx playwright install --with-deps chromium 2>&1 | tee "$RUNNER_TEMP/chromium.log"
+        run: |
+          # Browser tests are optional, so an extension may not use Playwright.
+          if [ -d node_modules/@playwright/test ] || [ -d node_modules/playwright ]; then
+            npx playwright install --with-deps chromium 2>&1 | tee "$RUNNER_TEMP/chromium.log"
+          fi
       - name: Tests
         id: tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
