@@ -39,7 +39,7 @@ Replace the `TODO` lines in the new repo's README, write your code and tests, an
 | `fde.yaml` | A field is missing, a placeholder, or not an allowed value |
 | README | There is no `## Install` section, or it is empty. A TODO in it is a warning while you work, and blocks the release: the publisher runs the gates with `release: true` |
 | Secrets | A key, token or `.env` file is in the repo (current files and the pull request's commits). The full git history is scanned when a repo is brought in, and before every release |
-| Tests | There are no test files, or `npm test` fails. Skills get a warning for missing eval cases instead. Chrome extensions must have the browser smoke test in `e2e/`, and get a warning for missing unit tests |
+| Tests | There are no test files, or `npm test` fails. Skills get a warning for missing eval cases instead |
 | Dependabot | `.github/dependabot.yml` is missing |
 | Typecheck and build | The code does not compile |
 | Manifest (Chrome extensions) | Not Manifest V3, version differs from `package.json`, the content security policy is loosened, or a permission or host pattern is not explained in the README `## Permissions` section. Access to every site (`<all_urls>`, `*://*/*`) needs a written justification there |

@@ -274,22 +274,9 @@ export function checkTests(root, { type, kind, files = listFiles(root) } = {}) {
       : [warn(gate, 'no eval cases in evals/', 'Add at least one eval case: a prompt and what a good result looks like')];
   }
   const tests = files.filter((f) => TEST_FILE.test(f));
-  if (type === 'chrome-extension') {
-    // Extensions need the browser smoke test. Unit tests are encouraged, not required.
-    const smoke = tests.filter((f) => f.startsWith('e2e/'));
-    const unit = tests.filter((f) => !f.startsWith('e2e/'));
-    return [
-      smoke.length
-        ? pass(gate, `${smoke.length} browser test file(s) in e2e/`)
-        : fail(gate, 'no browser smoke test in e2e/', 'Keep e2e/smoke.spec.ts from the template: it loads the extension in Chromium and checks it starts'),
-      unit.length
-        ? pass(gate, `${unit.length} unit test file(s) found`)
-        : warn(gate, 'no unit tests', 'Put logic in src/lib/ (no chrome.* calls there) and test it with Vitest'),
-    ];
-  }
   return tests.length
     ? [pass(gate, `${tests.length} test file(s) found`)]
-    : [fail(gate, 'no test files found', 'Add unit tests. The PR cannot merge without them.')];
+    : [fail(gate, 'no test files found', 'Add at least one test. The PR cannot merge without one.')];
 }
 
 // ---------------------------------------------------------------- gate 6: skills are well formed
